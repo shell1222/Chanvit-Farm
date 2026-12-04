@@ -2813,7 +2813,14 @@ function renderGrowthRecentTable(){
     activePonds.forEach(p=>{ const o=document.createElement('option'); o.value=p.id; o.textContent='บ่อ '+p.id; filterEl.appendChild(o); });
   }
   const pondFilter = filterEl ? filterEl.value : '';
-  const recs = pondFilter ? STATE.growthRecords.filter(r=>r.pondId===pondFilter) : STATE.growthRecords;
+  // แสดงเฉพาะรอบการเลี้ยงปัจจุบัน (ตั้งแต่วันปล่อยของรอบนี้) — ข้อมูลรอบก่อนดูได้ที่ประวัติไซส์ของแต่ละรอบ
+  const today = todayStr();
+  const startOf = {};
+  const inCurrentCycle = r => {
+    if(!(r.pondId in startOf)) startOf[r.pondId] = cycleStartFor(r.pondId, today);
+    return r.date >= startOf[r.pondId];
+  };
+  const recs = STATE.growthRecords.filter(r=>(!pondFilter || r.pondId===pondFilter) && inCurrentCycle(r));
   const recent = recs.slice(0,20);
   if(recent.length===0){
     wrap.innerHTML = `<div class="empty-state"><i class="ti ti-scale"></i>ยังไม่มีข้อมูลการชั่งกุ้ง</div>`;
