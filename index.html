@@ -2587,7 +2587,7 @@ function loadPondGrowthInfo(){
   const infoEl = document.getElementById('prevWeighInfo');
   if(history.length>0){
     const last = history[0];
-    infoEl.innerHTML = `บันทึกล่าสุดบ่อ ${pondId}: วันที่ ${formatDate(last.date)} อายุ ${last.age} วัน MBW ${last.mbw} g. PDG ${pdgOf(last) ?? '-'} g./วัน`;
+    infoEl.innerHTML = `บันทึกล่าสุดบ่อ ${pondId}: วันที่ ${formatDate(last.date)} อายุ ${last.age} วัน MBW ${last.mbw} g. PDG ${last.pdg} g./วัน`;
   } else {
     infoEl.textContent = `ยังไม่มีประวัติการชั่งของบ่อ ${pondId}`;
   }
@@ -2735,11 +2735,6 @@ function calcPDG(rec, allRecords){
   if(days<=0) return null;
   return round2((rec.mbw-prev.mbw)/days);
 }
-// PDG ที่แสดง: คำนวณใหม่จาก MBW ครั้งก่อนเสมอ (ใช้ค่าที่บันทึกไว้เฉพาะครั้งแรกของรอบ)
-function pdgOf(rec, allRecords){
-  const c = calcPDG(rec, allRecords || STATE.growthRecords);
-  return c !== null ? c : (rec.pdg != null && rec.pdg !== '' ? rec.pdg : null);
-}
 
 let editingGrowthIndex = null;
 
@@ -2833,7 +2828,7 @@ function renderGrowthRecentTable(){
       <td>${r.age}</td>
       <td>${r.size}</td>
       <td>${r.mbw}</td>
-      <td>${pdgOf(r, STATE.growthRecords) ?? '-'}</td>
+      <td>${(r.pdg !== null ? r.pdg : calcPDG(r, STATE.growthRecords)) ?? '-'}</td>
       <td>${r.accFeed !== null ? r.accFeed.toLocaleString() : '-'}</td>
       <td><span class="badge green">${r.user||'-'}</span></td>
       <td style="white-space:nowrap;">
@@ -4079,7 +4074,7 @@ function openPondSizeHistory(pondId, cycleId){
       <th>#</th><th>วันที่</th><th>อายุ (วัน)</th><th>Size (ตัว/กก.)</th><th>MBW (g.)</th><th>PDG (g./วัน)</th><th>อาหารสะสม (กก.)</th><th></th>
     </tr></thead><tbody>`;
     recs.forEach((r,i)=>{
-      const pdg = pdgOf(r, all);
+      const pdg = r.pdg != null ? r.pdg : calcPDG(r, all);
       const idx = all.indexOf(r);
       html += `<tr>
         <td>${i+1}</td>
@@ -4119,7 +4114,7 @@ function openSizeRecordForm(pondId, cycleId, idx){
         ${inp('อายุ (วัน)', 'age', r.age)}
         ${inp('Size (ตัว/กก.)', 'size', r.size, 'number', 'step="0.01" oninput="srSync(\'size\')"')}
         ${inp('MBW (g.)', 'mbw', r.mbw, 'number', 'step="0.01" oninput="srSync(\'mbw\')"')}
-        ${inp('PDG (g./วัน) — คำนวณอัตโนมัติจาก MBW ครั้งก่อน', 'pdg', r.pdg, 'number', 'step="0.01"')}
+        ${inp('PDG (g./วัน) — เว้นว่าง = คำนวณอัตโนมัติ', 'pdg', r.pdg, 'number', 'step="0.01"')}
         ${inp('อาหารสะสม (กก.)', 'accFeed', r.accFeed, 'number', 'step="0.01"')}
       </div>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px;">
@@ -4357,7 +4352,7 @@ function openPondSummaryModal(pondId, cycleId){
     html += grid2(
       chip('MBW ปัจจุบัน', latestGrowthRec ? latestGrowthRec.mbw : null, 'g.'),
       chip('ไซส์ปัจจุบัน', curSize, 'ตัว/กก.'),
-      chip('ADG', latestGrowthRec ? pdgOf(latestGrowthRec) : null, 'g./วัน'),
+      chip('ADG', latestGrowthRec ? latestGrowthRec.pdg : null, 'g./วัน'),
       chip('FCR (partial)', currentFCR),
       chip('Acc.Feed', latestGrowthRec && latestGrowthRec.accFeed ? Number(latestGrowthRec.accFeed).toLocaleString('th-TH') : null, 'กก.'),
       chip('Yield (partial)', currentYield, 'กก./ไร่')
@@ -4542,7 +4537,7 @@ function openPondSummaryModal(pondId, cycleId){
         html += `<div style="overflow-x:auto;border:1px solid var(--border);border-radius:10px;"><table style="width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;"><thead><tr style="background:var(--bg);color:var(--text-secondary);font-size:12px;">
           <th style="${td}">#</th><th style="${td}">วันที่</th><th style="${td}">อายุ (วัน)</th><th style="${td}">Size (ตัว/กก.)</th><th style="${td}">MBW (g.)</th><th style="${td}">PDG (g./วัน)</th><th style="${td}">อาหารสะสม (กก.)</th>
         </tr></thead><tbody>` + recs.map((r,i)=>{
-          const pdg = pdgOf(r, allG);
+          const pdg = r.pdg != null ? r.pdg : calcPDG(r, allG);
           return `<tr><td style="${td}">${i+1}</td><td style="${td}">${formatDateShort(r.date)}</td><td style="${td}">${r.age ?? '-'}</td><td style="${td}font-weight:700;">${fmtN(r.size)}</td><td style="${td}">${fmtN(r.mbw)}</td><td style="${td}">${fmtN(pdg)}</td><td style="${td}">${fmtN(r.accFeed,0)}</td></tr>`;
         }).join('') + `</tbody></table></div>`;
       }
@@ -4646,7 +4641,7 @@ function openPondSummaryEditMode(pondId, cycleId){
     const _laf3 = _lgr3&&_lgr3.accFeed?parseFloat(_lgr3.accFeed):null;
     const _autoFCR3 = s.fcr??(_laf3&&_autoTotal3?parseFloat((_laf3/_autoTotal3).toFixed(2)):null);
     const _autoAccF3 = s.accF??(_laf3||null);
-    const _autoADG3 = s.adg??(_lgr3&&pdgOf(_lgr3)!=null?parseFloat(pdgOf(_lgr3)):null);
+    const _autoADG3 = s.adg??(_lgr3&&_lgr3.pdg?parseFloat(_lgr3.pdg):null);
     const _autoMBW3 = s.mbwFinal??(_lgr3&&_lgr3.mbw?parseFloat(_lgr3.mbw):null);
     const _autoSize3 = s.avgSize??(_lgr3&&_lgr3.mbw?parseFloat((1000/_lgr3.mbw).toFixed(1)):null);
 
@@ -5323,7 +5318,7 @@ function renderHistory(){
         <td>บ่อ ${r.pondId}</td>
         <td>${r.age}</td>
         <td>${r.mbw}</td>
-        <td>${pdgOf(r, STATE.growthRecords) ?? '-'}</td>
+        <td>${(r.pdg !== null ? r.pdg : calcPDG(r, STATE.growthRecords)) ?? '-'}</td>
         <td>${r.size}</td>
         <td>${r.accFeed !== null ? r.accFeed.toLocaleString() : '-'}</td>
         <td><span class="badge green">${r.user||'-'}</span></td>
@@ -7241,7 +7236,7 @@ async function exportSummaryExcel(){
     const feeds=details.filter(d=>d.category==='feed');
     const grecs=(STATE.growthRecords||[]).filter(r=>r.pondId===pid
       &&(!s.releaseDate||r.date>=s.releaseDate)&&(!s.closeDate||r.date<=s.closeDate)
-    ).sort((a,b)=>a.date<b.date?-1:1).map(r=>({...r, pdg: pdgOf(r)}));
+    ).sort((a,b)=>a.date<b.date?-1:1);
     const profit=totalRev-totalCost;
     const cpkg=totalCost>0&&n(s.total)>0?Math.round(totalCost/(n(s.total)||1)):null;
 
@@ -7534,7 +7529,7 @@ async function exportSummaryHTML(){
     const totalRev=hvs.reduce((sum,h)=>sum+(parseFloat(h.revenue)||0),0)||(parseFloat(s.revenue)||0);
     const grecs=(STATE.growthRecords||[]).filter(r=>r.pondId===pondId
       &&(!s.releaseDate||r.date>=s.releaseDate)&&(!s.closeDate||r.date<=s.closeDate)
-    ).sort((a,b)=>a.date<b.date?-1:1).map(r=>({...r, pdg: pdgOf(r)}));
+    ).sort((a,b)=>a.date<b.date?-1:1);
     entries.push({
       pondId, zone:zoneName(zoneOfPond(pondId)), area:n(p.area), caretaker:p.caretaker||null, cycleId:cycle.cycleId,
       status:s.status||'active', releaseDate:s.releaseDate||null, closeDate:s.closeDate||null,
