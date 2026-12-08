@@ -1696,7 +1696,7 @@ let _pauseSnapshotUntil = 0;
 
 // ── ป้องกันเครื่องที่เปิดเวอร์ชันเก่าค้างไว้บันทึกทับข้อมูล ──
 // เพิ่มเลขนี้ทุกครั้งที่ deploy — เครื่องที่ใช้เวอร์ชันต่ำกว่า minAppVersion บนคลาวด์จะบันทึกไม่ได้และถูกให้รีเฟรช
-const APP_VERSION = 2026111107;
+const APP_VERSION = 2026120801;
 let _appOutdated = false;
 function checkAppVersion(data){
   if(!data || !(data.minAppVersion > APP_VERSION) || _appOutdated) return;
@@ -2817,8 +2817,15 @@ function renderGrowthRecentTable(){
   const today = todayStr();
   const startOf = {};
   const inCurrentCycle = r => {
-    if(!(r.pondId in startOf)) startOf[r.pondId] = cycleStartFor(r.pondId, today);
-    return r.date >= startOf[r.pondId];
+    if(!(r.pondId in startOf)){
+      // วันปล่อยรอบปัจจุบัน + กันพลาดกรณีไม่มีวันปล่อย: ตัดข้อมูลถึงวันปิดของรอบก่อนหน้า
+      const cycles = getPondCycles(r.pondId);
+      let lastClose = '';
+      cycles.slice(0, -1).forEach(c=>{ if(c.closeDate && c.closeDate <= today && c.closeDate > lastClose) lastClose = c.closeDate; });
+      startOf[r.pondId] = { start: cycleStartFor(r.pondId, today), lastClose };
+    }
+    const b = startOf[r.pondId];
+    return r.date >= b.start && (!b.lastClose || r.date > b.lastClose);
   };
   const recs = STATE.growthRecords.filter(r=>(!pondFilter || r.pondId===pondFilter) && inCurrentCycle(r));
   const recent = recs.slice(0,20);
