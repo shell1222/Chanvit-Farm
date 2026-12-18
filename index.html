@@ -4648,9 +4648,23 @@ function openPondSummaryEditMode(pondId, cycleId){
     const _laf3 = _lgr3&&_lgr3.accFeed?parseFloat(_lgr3.accFeed):null;
     const _autoFCR3 = s.fcr??(_laf3&&_autoTotal3?parseFloat((_laf3/_autoTotal3).toFixed(2)):null);
     const _autoAccF3 = s.accF??(_laf3||null);
-    const _autoADG3 = s.adg??(_lgr3&&_lgr3.pdg?parseFloat(_lgr3.pdg):null);
-    const _autoMBW3 = s.mbwFinal??(_lgr3&&_lgr3.mbw?parseFloat(_lgr3.mbw):null);
-    const _autoSize3 = s.avgSize??(_lgr3&&_lgr3.mbw?parseFloat((1000/_lgr3.mbw).toFixed(1)):null);
+    // ยึดสูตรเดียวกับรายงานที่ส่งลูกค้า:
+    //   MBW Final = 1000 ÷ ไซส์ตอนปิด, Avg size = จำนวนตัวรวม ÷ น้ำหนักรวม, ADG = MBW Final ÷ DOC
+    const _hvClose3 = _hvs3.find(h=>h.type==='close');
+    const _hvPart3 = _hvs3.filter(h=>h.type!=='close');
+    const _lots3 = [
+      [s.partial1??(_hvPart3[0]?parseFloat(_hvPart3[0].kg):null), s.partial1Size??(_hvPart3[0]?.size||null)],
+      [s.partial2??(_hvPart3[1]?parseFloat(_hvPart3[1].kg):null), s.partial2Size??(_hvPart3[1]?.size||null)],
+      [s.closed??(_hvClose3?parseFloat(_hvClose3.kg):null), s.closedSize??(_hvClose3?.size||null)]
+    ].map(([kg,sz])=>[parseFloat(kg)||0, parseFloat(sz)||0]).filter(([kg,sz])=>kg>0&&sz>0);
+    const _lotKg3 = _lots3.reduce((a,[kg])=>a+kg,0);
+    const _lotPcs3 = _lots3.reduce((a,[kg,sz])=>a+kg*sz,0);
+    const _closeSize3 = parseFloat(s.closedSize??(_hvClose3?.size||null))||null;
+    const _autoMBW3 = s.mbwFinal??(_closeSize3?parseFloat((1000/_closeSize3).toFixed(2))
+      :(_lgr3&&_lgr3.mbw?parseFloat(_lgr3.mbw):null));
+    const _autoADG3 = s.adg??(_autoMBW3!=null&&_autoDOC3>0?parseFloat((_autoMBW3/_autoDOC3).toFixed(2)):null);
+    const _autoSize3 = s.avgSize??(_lotKg3>0?parseFloat((_lotPcs3/(parseFloat(_autoTotal3)||_lotKg3)).toFixed(2))
+      :(_autoMBW3?parseFloat((1000/_autoMBW3).toFixed(2)):null));
 
     html += secHead('📊', 'ผลสรุป (คำนวณอัตโนมัติ)', 'var(--primary-dark)');
     html += `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">`;
