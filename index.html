@@ -483,13 +483,16 @@ function scrollBelowTopbar(el){
   .treat-table-wrap{overflow:auto;border:1px solid var(--border);border-radius:10px;max-height:55vh;}
   .treat-table{width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px;min-width:720px;}
   .treat-table th{position:sticky;top:0;background:#ecfdf5;color:var(--primary-dark);font-weight:700;text-align:left;padding:7px 8px;border-bottom:1px solid var(--border);white-space:nowrap;z-index:1;}
-  .treat-table td{padding:6px 8px;border-bottom:1px solid var(--border);vertical-align:top;line-height:1.45;background:#fff;}
-  .treat-table tbody tr:nth-child(even) td{background:#fafcfb;}
-  .treat-table tbody tr.editing td{background:#fef3c7;}
+  .treat-table td{padding:6px 8px;border-bottom:1px solid var(--border);border-right:1px solid #f1f5f3;vertical-align:top;line-height:1.45;background:#fff;}
+  .treat-table td.tt-merged{background:#f6fbf8;}
+  .treat-table td.editing{background:#fef3c7 !important;}
+  .treat-table .tt-span{display:flex;align-items:center;gap:2px;margin-top:4px;font-size:11px;color:var(--text-secondary);white-space:nowrap;}
+  .treat-table .tt-span .btn-icon{font-size:13px;color:var(--primary);padding:2px;}
   .treat-table .tt-date{position:sticky;left:0;white-space:nowrap;font-weight:700;color:var(--primary-dark);}
   .treat-table th.tt-date{z-index:2;}
   .treat-table .tt-q{color:var(--text-secondary);white-space:nowrap;}
-  .treat-table .tt-act{white-space:nowrap;display:flex;gap:2px;margin:2px 0 0 -6px;}
+  .treat-table .tt-act{white-space:nowrap;display:inline-flex;gap:0;margin-left:2px;vertical-align:middle;}
+  .treat-table .tt-act .btn-icon{padding:2px 3px;}
   .treat-table .tt-items div{white-space:nowrap;}
   .treat-table .tt-none{color:#cbd5e1;}
   .modal-box{
@@ -1377,10 +1380,10 @@ function scrollBelowTopbar(el){
       <div class="field"><label>🧴 ฆ่าเชื้อ / ปรับน้ำ</label><div id="treatPick_disinfect"></div></div>
       <div class="field"><label>🦠 จุลินทรีย์</label><div id="treatPick_microbe"></div></div>
       <div class="row2">
-        <div class="field"><label>🔽 ถ่ายน้ำ (ซม.)</label><input type="number" id="treatWaterOut" inputmode="decimal" min="0" step="any" placeholder="0"></div>
-        <div class="field"><label>🔼 เข้าน้ำ (ซม.)</label><input type="number" id="treatWaterIn" inputmode="decimal" min="0" step="any" placeholder="0"></div>
+        <div class="field"><label>🔽 ถ่ายน้ำ (ซม.)</label><input type="number" id="treatWaterOut" oninput="treatTouch('water')" inputmode="decimal" min="0" step="any" placeholder="0"></div>
+        <div class="field"><label>🔼 เข้าน้ำ (ซม.)</label><input type="number" id="treatWaterIn" oninput="treatTouch('water')" inputmode="decimal" min="0" step="any" placeholder="0"></div>
       </div>
-      <div class="field"><label>📝 หมายเหตุ</label><textarea id="treatNote" rows="2"></textarea></div>
+      <div class="field"><label>📝 หมายเหตุ</label><textarea id="treatNote" rows="2" oninput="treatTouch('note')"></textarea></div>
       <div style="display:flex;gap:8px;margin:6px 0 14px;">
         <button type="button" class="btn" style="flex:1;" id="treatSaveBtn" onclick="saveTreatment()">บันทึก</button>
         <button type="button" class="btn secondary" id="treatNewBtn" style="display:none;" onclick="newTreatment()">ยกเลิกแก้ไข</button>
@@ -3358,9 +3361,9 @@ function renderTreatSelected(sec){
     <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;margin-bottom:6px;border:1.5px solid var(--primary);border-radius:10px;background:#f0fdf4;">
       <span style="flex:1;font-weight:600;font-size:13px;color:var(--primary-dark);">${_treatEsc(x.name)}</span>
       ${TREAT_UNITS[sec]
-        ? `<input type="number" inputmode="decimal" min="0" step="any" value="${_treatEsc(x.qty)}" placeholder="จำนวน" oninput="_treatSel['${sec}'][${i}].qty=this.value" style="width:80px;padding:5px 8px;font-size:13px;text-align:right;">
+        ? `<input type="number" inputmode="decimal" min="0" step="any" value="${_treatEsc(x.qty)}" placeholder="จำนวน" oninput="_treatSel['${sec}'][${i}].qty=this.value;treatTouch('${sec}')" style="width:80px;padding:5px 8px;font-size:13px;text-align:right;">
            <span style="font-size:12px;color:var(--text-secondary);white-space:nowrap;">${TREAT_UNITS[sec]}</span>`
-        : `<input type="text" value="${_treatEsc(x.qty)}" placeholder="จำนวน (ไม่บังคับ)" oninput="_treatSel['${sec}'][${i}].qty=this.value" style="width:130px;padding:5px 8px;font-size:12px;">`}
+        : `<input type="text" value="${_treatEsc(x.qty)}" placeholder="จำนวน (ไม่บังคับ)" oninput="_treatSel['${sec}'][${i}].qty=this.value;treatTouch('${sec}')" style="width:130px;padding:5px 8px;font-size:12px;">`}
       <button type="button" class="btn-icon" style="font-size:15px;color:#dc2626;" onclick="treatRemove('${sec}',${i})"><i class="ti ti-x"></i></button>
     </div>`).join('');
 }
@@ -3385,6 +3388,7 @@ function treatSuggest(sec){
 function treatPick(sec, name){
   if(name && !_treatSel[sec].some(x => x.name === name)) _treatSel[sec].push({ name, qty:'' });
   renderTreatSelected(sec);
+  treatTouch(sec);
   const inp = document.getElementById('treatInp_' + sec);
   if(inp){ inp.value = ''; }
   const list = document.getElementById('treatList_' + sec);
@@ -3403,6 +3407,7 @@ function treatPickTyped(sec){
 function treatRemove(sec, i){
   _treatSel[sec].splice(i, 1);
   renderTreatSelected(sec);
+  treatTouch(sec);
 }
 // ── ช่วงวันที่ ──
 function _treatAddDays(d, n){
@@ -3425,58 +3430,102 @@ function _treatRangeText(a, b){
   if(ya === yb && ma === mb) return da + '–' + db + ' ' + _TH_MONTHS[mb - 1];
   return formatDateShort(a) + '–' + formatDateShort(b);
 }
-// ลายเซ็นเนื้อหาของบันทึก (ไม่รวมวันที่/ผู้บันทึก) — ใช้รวมวันที่เหมือนกันเป็นแถวเดียว
-function _treatSig(r){
-  const it = v => _treatItems(v).map(x => x.name + '|' + String(x.qty || '').trim());
-  return JSON.stringify([...TREAT_SECTIONS.map(s => it(r[s])), r.waterOut ?? null, r.waterIn ?? null, r.note || '']);
-}
-// รวมวันที่ติดกันที่ข้อมูลเหมือนกันทุกช่อง → [{from, to, dates, rec}] เรียงใหม่สุดก่อน
-function _treatGroups(){
-  const asc = _treatList().slice().sort((a,b) => a.date < b.date ? -1 : 1);
-  const groups = [];
-  asc.forEach(r => {
-    const g = groups[groups.length - 1];
-    if(g && _treatAddDays(g.to, 1) === r.date && g.sig === _treatSig(r)){ g.to = r.date; g.dates.push(r.date); }
-    else groups.push({ from:r.date, to:r.date, dates:[r.date], rec:r, sig:_treatSig(r) });
-  });
-  return groups.reverse();
+function _treatRangeLabel(dates){
+  return _treatRangeText(dates[0], dates[dates.length - 1]) + (dates.length > 1 ? ' (' + dates.length + ' วัน)' : '');
 }
 
-// วันที่ของบันทึกที่กำลังแก้ไข (null = บันทึกใหม่) — แก้ทั้งช่วง ย้ายวัน หรือยืด/หดช่วงได้
-let _treatEditDates = null;
+// ── ช่องข้อมูล: แต่ละช่องรวมช่วงวัน/บันทึกเป็นช่วงแยกกันได้ ──
+const TREAT_FIELDS = [...TREAT_SECTIONS, 'water', 'note'];
+const TREAT_FIELD_LABELS = { feedMix:'สารผสมอาหาร', mineral:'แร่ธาตุ', disinfect:'ฆ่าเชื้อ/ปรับน้ำ', microbe:'จุลินทรีย์', water:'ถ่าย/เข้าน้ำ', note:'หมายเหตุ' };
+function _treatFieldVal(r, f){
+  r = r || {};
+  if(f === 'water') return [r.waterOut ?? null, r.waterIn ?? null];
+  if(f === 'note') return r.note || '';
+  return _treatItems(r[f]).map(x => ({ name:x.name, qty:String(x.qty || '').trim() }));
+}
+function _treatFieldSig(r, f){ return JSON.stringify(_treatFieldVal(r, f)); }
+function _treatFieldEmpty(r, f){
+  const v = _treatFieldVal(r, f);
+  return f === 'water' ? (v[0] == null && v[1] == null) : !v.length;
+}
+function _treatSetField(rec, f, src){
+  if(f === 'water'){ rec.waterOut = src.waterOut ?? null; rec.waterIn = src.waterIn ?? null; }
+  else if(f === 'note') rec.note = src.note || '';
+  else rec[f] = JSON.parse(JSON.stringify(src[f] || []));
+}
+function _treatClearField(rec, f){ _treatSetField(rec, f, {}); }
+function _treatRecEmpty(r){ return TREAT_FIELDS.every(f => _treatFieldEmpty(r, f)); }
+function _treatFormRec(){
+  const sel = sec => _treatSel[sec].map(x => ({ name:x.name, qty:String(x.qty||'').trim() }));
+  return {
+    feedMix: sel('feedMix'), mineral: sel('mineral'), disinfect: sel('disinfect'), microbe: sel('microbe'),
+    waterOut: _treatCm('treatWaterOut'), waterIn: _treatCm('treatWaterIn'),
+    note: document.getElementById('treatNote').value.trim()
+  };
+}
+// ช่องที่ผู้ใช้แตะในฟอร์มนี้ — บันทึกเป็นช่วงจะใช้เฉพาะช่องเหล่านี้ (ช่องอื่นของแต่ละวันไม่เปลี่ยน)
+const _treatDirty = new Set();
+function treatTouch(f){ _treatDirty.add(f); _treatUpdateEditUI(); }
+
+// สิ่งที่กำลังแก้ไข: null = บันทึกใหม่ | {dates, fields:null} = ทั้งวัน | {dates, fields:[...]} = เฉพาะช่องนั้นทั้งช่วง
+let _treatEdit = null;
+// ช่องที่จะเขียนเมื่อบันทึกเป็นช่วง
+function _treatRangeFields(){
+  return TREAT_FIELDS.filter(f => _treatDirty.has(f) || (_treatEdit && _treatEdit.fields && _treatEdit.fields.includes(f)));
+}
+function _treatIsRangeMode(dates){ return dates.length > 1 || !!(_treatEdit && _treatEdit.fields); }
+// วันในช่วงที่มีข้อมูลเดิมในช่องที่จะเขียนและต่างจากที่กรอก
+function _treatClashDays(dates){
+  const edSet = new Set(_treatEdit ? _treatEdit.dates : []);
+  const list = _treatList();
+  if(!_treatIsRangeMode(dates)) return dates.filter(d => !edSet.has(d) && list.some(x => x.date === d));
+  const fields = _treatRangeFields(), form = _treatFormRec();
+  return dates.filter(d => {
+    if(edSet.has(d)) return false;
+    const r = list.find(x => x.date === d);
+    return r && fields.some(f => !_treatFieldEmpty(r, f) && _treatFieldSig(r, f) !== _treatFieldSig(form, f));
+  });
+}
 function _treatUpdateEditUI(){
   const from = document.getElementById('treatDate').value;
   const to = document.getElementById('treatDateTo').value;
   const target = _treatRange(from, to);
-  const ed = _treatEditDates;
-  const edSet = new Set(ed || []);
-  const clash = target.filter(d => !edSet.has(d) && _treatList().some(x => x.date === d)).length;
+  const ed = _treatEdit;
+  const rangeMode = _treatIsRangeMode(target);
+  const fields = _treatRangeFields();
+  const labels = fs => fs.map(f => TREAT_FIELD_LABELS[f]).join(', ');
   // แถบแก้ไข
   const banner = document.getElementById('treatEditBanner');
   let msg = '';
   if(ed){
-    const edText = _treatRangeText(ed[0], ed[ed.length - 1]) + (ed.length > 1 ? ' (' + ed.length + ' วัน)' : '');
-    const same = target.length === ed.length && target.every(d => edSet.has(d));
-    msg = '✏️ กำลังแก้ไขบันทึก ' + edText;
-    if(target.length && !same) msg += ' → บันทึกเป็น ' + _treatRangeText(target[0], target[target.length - 1]) + (target.length > 1 ? ' (' + target.length + ' วัน)' : '');
+    const same = target.length === ed.dates.length && target.every(d => ed.dates.includes(d));
+    msg = ed.fields
+      ? '✏️ กำลังแก้ไข ' + labels(ed.fields) + ' ช่วง ' + _treatRangeLabel(ed.dates)
+      : '✏️ กำลังแก้ไขบันทึกวันที่ ' + _treatRangeLabel(ed.dates);
+    if(target.length && !same) msg += ' → บันทึกเป็น ' + _treatRangeLabel(target);
   }
   banner.style.display = ed ? 'block' : 'none';
   banner.textContent = msg;
   // ข้อความใต้ช่องวันที่
-  const info = document.getElementById('treatRangeInfo');
   let im = '';
   if(to && to < from) im = '⚠️ "ถึงวันที่" ต้องไม่ก่อน "วันที่"';
-  else if(target.length > 1 && !ed) im = '📅 จะบันทึกข้อมูลเดียวกัน ' + target.length + ' วัน (' + _treatRangeText(target[0], target[target.length - 1]) + ')';
-  if(clash) im += (im ? ' · ' : '') + '⚠️ มีบันทึกเดิม ' + clash + ' วันในช่วงนี้ จะถูกแทนที่';
+  else if(rangeMode){
+    im = fields.length
+      ? '📅 จะใช้ ' + labels(fields) + ' กับ ' + _treatRangeLabel(target) + ' · ช่องอื่นของแต่ละวันไม่เปลี่ยน'
+      : '📅 ช่วง ' + _treatRangeLabel(target) + ': เลือก/แก้ช่องที่ต้องการใช้ทุกวัน (ช่องที่ไม่ได้แตะจะไม่เปลี่ยน)';
+  }
+  const clash = from && !(to && to < from) ? _treatClashDays(target).length : 0;
+  if(clash) im += (im ? ' · ' : '') + '⚠️ มีข้อมูลเดิมต่างกัน ' + clash + ' วัน จะถูกแทนที่';
+  const info = document.getElementById('treatRangeInfo');
   info.style.display = im ? 'block' : 'none';
   info.textContent = im;
   document.getElementById('treatSaveBtn').textContent = ed ? 'บันทึกการแก้ไข' : (target.length > 1 ? 'บันทึก ' + target.length + ' วัน' : 'บันทึก');
   document.getElementById('treatNewBtn').style.display = ed ? '' : 'none';
-  document.querySelectorAll('#treatHistory tr[data-date]').forEach(tr => tr.classList.toggle('editing', edSet.has(tr.dataset.date)));
+  renderTreatmentHistory();
 }
-// เปลี่ยนวันที่: ถ้ากำลังแก้ไขอยู่ = ย้ายบันทึกไปวันใหม่ (เก็บข้อมูลในฟอร์มไว้), ไม่งั้นโหลดบันทึกของวันนั้น
+// เปลี่ยนวันที่: ถ้ากำลังแก้ไขอยู่ = ย้าย/ยืดช่วง (เก็บข้อมูลในฟอร์มไว้), ไม่งั้นโหลดบันทึกของวันนั้น
 function treatDateChanged(){
-  if(_treatEditDates) _treatUpdateEditUI();
+  if(_treatEdit) _treatUpdateEditUI();
   else loadTreatmentForDate();
 }
 function _treatFillForm(r){
@@ -3485,15 +3534,16 @@ function _treatFillForm(r){
   document.getElementById('treatWaterOut').value = r.waterOut != null ? r.waterOut : '';
   document.getElementById('treatWaterIn').value = r.waterIn != null ? r.waterIn : '';
   document.getElementById('treatNote').value = r.note || '';
+  _treatDirty.clear();
 }
-// เลือกวันที่เอง: แก้เฉพาะวันนั้นวันเดียว (แม้อยู่ในช่วงที่รวมกันในตาราง)
+// เลือกวันที่เอง: แก้ทั้งวันนั้น (ถ้ามีบันทึก)
 function loadTreatmentForDate(){
   const date = document.getElementById('treatDate').value;
   const found = date ? _treatList().find(x => x.date === date) : null;
-  _treatEditDates = found ? [date] : null;
+  _treatEdit = found ? { dates:[date], fields:null } : null;
   if(found) document.getElementById('treatDateTo').value = '';
-  _treatUpdateEditUI();
   _treatFillForm(found);
+  _treatUpdateEditUI();
 }
 // ออกจากโหมดแก้ไข: กลับไปวันนี้ (ถ้าวันนี้มีบันทึกแล้ว ให้ช่องวันที่ว่างไว้ให้เลือกเอง)
 function newTreatment(){
@@ -3502,15 +3552,23 @@ function newTreatment(){
   document.getElementById('treatDateTo').value = '';
   loadTreatmentForDate();
 }
-// ✏️ ในตาราง: แก้ทั้งช่วงของแถวนั้น
+// ✏️ ที่คอลัมน์วันที่: แก้ทั้งวัน
 function editTreatment(date){
-  const g = _treatGroups().find(g => g.dates.includes(date));
-  if(!g) return;
-  document.getElementById('treatDate').value = g.from;
-  document.getElementById('treatDateTo').value = g.to !== g.from ? g.to : '';
-  _treatEditDates = g.dates.slice();
+  document.getElementById('treatDate').value = date;
+  document.getElementById('treatDateTo').value = '';
+  loadTreatmentForDate();
+  document.querySelector('#treatmentModal .modal-body').scrollTop = 0;
+}
+// ✏️ ในช่องที่รวมหลายวัน: แก้เฉพาะช่องนั้นทั้งช่วง (ยืด/หด/เปลี่ยนรายการได้)
+function editTreatmentField(f, from, to){
+  const dates = _treatRange(from, to);
+  const r = _treatList().find(x => x.date === from) || {};
+  document.getElementById('treatDate').value = from;
+  document.getElementById('treatDateTo').value = to !== from ? to : '';
+  _treatEdit = { dates, fields:[f] };
+  const only = {}; _treatSetField(only, f, r);
+  _treatFillForm(only);
   _treatUpdateEditUI();
-  _treatFillForm(g.rec);
   document.querySelector('#treatmentModal .modal-body').scrollTop = 0;
 }
 // ค่าเซนติเมตรจากช่องกรอก: ว่าง/ไม่ใช่ตัวเลข = null (ไม่ได้บันทึก)
@@ -3526,55 +3584,61 @@ function saveTreatment(){
   if(!from){ showToast('กรุณาเลือกวันที่'); return; }
   if(to && to < from){ showToast('"ถึงวันที่" ต้องไม่ก่อน "วันที่"'); return; }
   const dates = _treatRange(from, to);
-  const base = {
-    feedMix: _treatSel.feedMix.map(x => ({ name:x.name, qty:String(x.qty||'').trim() })),
-    mineral: _treatSel.mineral.map(x => ({ name:x.name, qty:String(x.qty||'').trim() })),
-    disinfect: _treatSel.disinfect.map(x => ({ name:x.name, qty:String(x.qty||'').trim() })),
-    microbe: _treatSel.microbe.map(x => ({ name:x.name, qty:String(x.qty||'').trim() })),
-    waterOut: _treatCm('treatWaterOut'),
-    waterIn: _treatCm('treatWaterIn'),
-    note: document.getElementById('treatNote').value.trim(),
-    user: STATE.currentUser || null, ts: Date.now()
-  };
-  const hasData = base.feedMix.length || base.mineral.length || base.disinfect.length || base.microbe.length || base.waterOut != null || base.waterIn != null || base.note;
-  const edSet = new Set(_treatEditDates || []);
-  const clash = dates.filter(d => !edSet.has(d) && _treatList().some(x => x.date === d));
-  if(clash.length && !confirm('มีบันทึกเดิม ' + clash.length + ' วันในช่วงนี้ (' + clash.map(formatDateShort).join(', ') + ')\nต้องการแทนที่ด้วยข้อมูลนี้ไหม?')) return;
+  const form = _treatFormRec();
+  const ed = _treatEdit;
+  const edDates = ed ? ed.dates : [];
+  const rangeMode = _treatIsRangeMode(dates);
+  const fields = rangeMode ? _treatRangeFields() : TREAT_FIELDS;
+  if(rangeMode && !fields.length){ showToast('เลือก/แก้ช่องที่ต้องการใช้กับทุกวันในช่วงก่อน'); return; }
+  const clash = _treatClashDays(dates);
+  if(clash.length && !confirm('มีข้อมูลเดิมที่ต่างกัน ' + clash.length + ' วัน (' + clash.map(formatDateShort).join(', ') + ')\nต้องการแทนที่ไหม?')) return;
   if(!STATE.pondTreatments) STATE.pondTreatments = {};
-  const drop = new Set([...dates, ...edSet]);
-  const list = (STATE.pondTreatments[c.cycleId] || []).filter(x => !drop.has(x.date));
-  if(hasData) dates.forEach(d => list.push(Object.assign({ date:d }, JSON.parse(JSON.stringify(base)))));
-  list.sort((a,b) => a.date < b.date ? 1 : -1);
-  STATE.pondTreatments[c.cycleId] = list;
-  const rt = _treatRangeText(dates[0], dates[dates.length - 1]);
-  logActivity('บันทึกสาร/แร่ธาตุ/ฆ่าเชื้อ', 'บ่อ ' + _treatPondId + ' วันที่ ' + rt + (dates.length > 1 ? ' (' + dates.length + ' วัน)' : ''));
+  const map = {};
+  (STATE.pondTreatments[c.cycleId] || []).forEach(r => { map[r.date] = JSON.parse(JSON.stringify(r)); });
+  const stamp = { user: STATE.currentUser || null, ts: Date.now() };
+  if(!rangeMode){
+    // วันเดียว: แทนที่ทั้งวัน (ย้ายวันได้ถ้ากำลังแก้ทั้งวันอื่นอยู่)
+    edDates.forEach(d => { delete map[d]; });
+    const rec = Object.assign({ date:dates[0] }, JSON.parse(JSON.stringify(form)), stamp);
+    if(_treatRecEmpty(rec)) delete map[dates[0]]; else map[dates[0]] = rec;
+  } else {
+    // ช่วงวัน / แก้เฉพาะช่อง: เขียนเฉพาะช่องที่เลือก วันอื่นๆ ในช่องอื่นคงเดิม
+    dates.forEach(d => {
+      const rec = map[d] || { date:d };
+      fields.forEach(f => _treatSetField(rec, f, form));
+      Object.assign(rec, stamp);
+      map[d] = rec;
+    });
+    // แก้ช่องเป็นช่วงแล้วหดช่วง: ล้างช่องนั้นในวันที่หลุดช่วง
+    if(ed && ed.fields) edDates.filter(d => !dates.includes(d)).forEach(d => { if(map[d]) ed.fields.forEach(f => _treatClearField(map[d], f)); });
+    Object.keys(map).forEach(d => { if(_treatRecEmpty(map[d])) delete map[d]; });
+  }
+  STATE.pondTreatments[c.cycleId] = Object.values(map).sort((a,b) => a.date < b.date ? 1 : -1);
+  logActivity('บันทึกสาร/แร่ธาตุ/ฆ่าเชื้อ', 'บ่อ ' + _treatPondId + ' ' + _treatRangeLabel(dates) + (rangeMode ? ' [' + fields.map(f => TREAT_FIELD_LABELS[f]).join(', ') + ']' : ''));
   saveState();
-  // อยู่ในโหมดแก้ไขช่วงที่เพิ่งบันทึก — กรอกต่อ/ยืดช่วงต่อได้
-  _treatEditDates = hasData ? dates : null;
-  renderTreatmentHistory();
+  // อยู่ในโหมดแก้ไขสิ่งที่เพิ่งบันทึก — กรอกต่อ/ยืดช่วงต่อได้
+  _treatEdit = rangeMode ? { dates, fields } : (map[dates[0]] ? { dates, fields:null } : null);
+  _treatDirty.clear();
   _treatUpdateEditUI();
   showToast(dates.length > 1 ? 'บันทึกแล้ว ' + dates.length + ' วัน' : 'บันทึกแล้ว');
 }
-// 🗑 ในตาราง: ลบทั้งช่วงของแถวนั้น
+// 🗑 ที่คอลัมน์วันที่: ลบทั้งวัน
 function deleteTreatment(date){
   const c = _treatCycle();
-  const g = _treatGroups().find(g => g.dates.includes(date));
-  if(!c || !g) return;
-  const rt = _treatRangeText(g.from, g.to) + (g.dates.length > 1 ? ' (' + g.dates.length + ' วัน)' : '');
-  if(!confirm('ลบบันทึก ' + rt + ' ?')) return;
-  const del = new Set(g.dates);
-  STATE.pondTreatments[c.cycleId] = _treatList().filter(x => !del.has(x.date));
-  logActivity('ลบสาร/แร่ธาตุ/ฆ่าเชื้อ', 'บ่อ ' + _treatPondId + ' วันที่ ' + rt);
+  if(!c || !confirm('ลบบันทึกวันที่ ' + formatDate(date) + ' ?')) return;
+  STATE.pondTreatments[c.cycleId] = _treatList().filter(x => x.date !== date);
+  logActivity('ลบสาร/แร่ธาตุ/ฆ่าเชื้อ', 'บ่อ ' + _treatPondId + ' วันที่ ' + date);
   saveState();
-  if((_treatEditDates || []).some(d => del.has(d))) loadTreatmentForDate();
-  renderTreatmentHistory();
+  if(_treatEdit && _treatEdit.dates.includes(date)) loadTreatmentForDate();
+  else renderTreatmentHistory();
 }
+// ตาราง: แถวละวัน แต่ละคอลัมน์รวมช่องวันติดกันที่ข้อมูลเหมือนกันเป็นช่องเดียว (rowspan)
 function renderTreatmentHistory(){
   const el = document.getElementById('treatHistory');
-  const groups = _treatGroups();
-  if(!groups.length){ el.innerHTML = '<div class="empty-state">ยังไม่มีบันทึก</div>'; return; }
+  if(!el) return;
+  const days = _treatList().slice().sort((a,b) => a.date < b.date ? 1 : -1);
+  if(!days.length){ el.innerHTML = '<div class="empty-state">ยังไม่มีบันทึก</div>'; return; }
   const none = '<span class="tt-none">-</span>';
-  // รายการในช่อง: หนึ่งบรรทัดต่อหนึ่งตัว "ชื่อ จำนวน"
   const items = (v, sec) => {
     const arr = _treatItems(v);
     if(!arr.length) return none;
@@ -3584,30 +3648,57 @@ function renderTreatmentHistory(){
       return '<div>' + _treatEsc(x.name) + (q ? ' <span class="tt-q">' + _treatEsc(q) + unit + '</span>' : '') + '</div>';
     }).join('');
   };
-  const water = r => {
-    const p = [];
-    if(r.waterOut != null) p.push('🔽 ถ่าย ' + r.waterOut);
-    if(r.waterIn != null) p.push('🔼 เข้า ' + r.waterIn);
-    return p.length ? p.join('<br>') : none;
+  const cellHtml = (r, f) => {
+    if(f === 'water'){
+      const p = [];
+      if(r.waterOut != null) p.push('🔽 ถ่าย ' + r.waterOut);
+      if(r.waterIn != null) p.push('🔼 เข้า ' + r.waterIn);
+      return p.length ? '<div style="white-space:nowrap;">' + p.join('<br>') + '</div>' : none;
+    }
+    if(f === 'note') return r.note ? _treatEsc(r.note).replace(/\n/g,'<br>') : none;
+    return items(r[f], f);
   };
-  const edSet = new Set(_treatEditDates || []);
+  // ช่วงของแต่ละคอลัมน์: span[f][i] = จำนวนแถวที่รวม (0 = ถูกรวมกับแถวบน)
+  const span = {};
+  TREAT_FIELDS.forEach(f => {
+    span[f] = new Array(days.length).fill(0);
+    for(let i = 0; i < days.length; ){
+      let j = i;
+      const sig = _treatFieldSig(days[i], f);
+      while(j + 1 < days.length && days[j + 1].date === _treatAddDays(days[j].date, -1) && _treatFieldSig(days[j + 1], f) === sig) j++;
+      span[f][i] = j - i + 1;
+      i = j + 1;
+    }
+  });
+  const ed = _treatEdit;
+  const edSet = new Set(ed ? ed.dates : []);
+  const rows = days.map((r, i) => {
+    const dateCls = 'tt-date' + (ed && !ed.fields && edSet.has(r.date) ? ' editing' : '');
+    let html = `<tr data-date="${_treatEsc(r.date)}"><td class="${dateCls}">${_treatEsc(formatDateShort(r.date))}
+        <div class="tt-act">
+          <button type="button" class="btn-icon" style="font-size:15px;color:var(--primary);" title="แก้ไขทั้งวัน" onclick="editTreatment('${r.date}')"><i class="ti ti-pencil"></i></button>
+          <button type="button" class="btn-icon" style="font-size:15px;color:#dc2626;" title="ลบทั้งวัน" onclick="deleteTreatment('${r.date}')"><i class="ti ti-trash"></i></button>
+        </div></td>`;
+    TREAT_FIELDS.forEach(f => {
+      const n = span[f][i];
+      if(!n) return;
+      const newest = r.date, oldest = days[i + n - 1].date;
+      const editing = ed && ed.fields && ed.fields.includes(f) && edSet.has(newest);
+      const cls = (f === 'note' ? '' : 'tt-items') + (n > 1 ? ' tt-merged' : '') + (editing ? ' editing' : '');
+      const spanTag = n > 1 && !_treatFieldEmpty(r, f)
+        ? `<div class="tt-span"><span>↕ ${_treatEsc(_treatRangeText(oldest, newest))} · ${n} วัน</span>
+             <button type="button" class="btn-icon" title="แก้ช่องนี้ทั้งช่วง" onclick="editTreatmentField('${f}','${oldest}','${newest}')"><i class="ti ti-pencil"></i></button></div>`
+        : '';
+      html += `<td class="${cls}"${n > 1 ? ` rowspan="${n}"` : ''}${f === 'note' ? ' style="min-width:110px;"' : ''}>${cellHtml(r, f)}${spanTag}</td>`;
+    });
+    return html + '</tr>';
+  });
+  const wrap = el.querySelector('.treat-table-wrap');
+  const keepScroll = wrap ? [wrap.scrollTop, wrap.scrollLeft] : null;
   el.innerHTML = `<div class="treat-table-wrap"><table class="treat-table">
     <thead><tr><th class="tt-date">วันที่</th><th>🍚 สารผสมอาหาร</th><th>💎 แร่ธาตุ</th><th>🧴 ฆ่าเชื้อ/ปรับน้ำ</th><th>🦠 จุลินทรีย์</th><th>💧 น้ำ (ซม.)</th><th>📝 หมายเหตุ</th></tr></thead>
-    <tbody>${groups.map(g => { const r = g.rec; return `<tr data-date="${_treatEsc(g.from)}"${edSet.has(g.from) ? ' class="editing"' : ''}>
-      <td class="tt-date">${_treatEsc(_treatRangeText(g.from, g.to))}
-        ${g.dates.length > 1 ? `<div style="font-size:11px;font-weight:600;color:var(--text-secondary);">${g.dates.length} วัน</div>` : ''}
-        <div class="tt-act">
-          <button type="button" class="btn-icon" style="font-size:16px;color:var(--primary);" title="แก้ไข" onclick="editTreatment('${g.from}')"><i class="ti ti-pencil"></i></button>
-          <button type="button" class="btn-icon" style="font-size:16px;color:#dc2626;" title="ลบ" onclick="deleteTreatment('${g.from}')"><i class="ti ti-trash"></i></button>
-        </div>
-      </td>
-      <td class="tt-items">${items(r.feedMix,'feedMix')}</td>
-      <td class="tt-items">${items(r.mineral,'mineral')}</td>
-      <td class="tt-items">${items(r.disinfect,'disinfect')}</td>
-      <td class="tt-items">${items(r.microbe,'microbe')}</td>
-      <td style="white-space:nowrap;">${water(r)}</td>
-      <td style="min-width:110px;">${r.note ? _treatEsc(r.note).replace(/\n/g,'<br>') : none}</td>
-    </tr>`; }).join('')}</tbody></table></div>`;
+    <tbody>${rows.join('')}</tbody></table></div>`;
+  if(keepScroll){ const w = el.querySelector('.treat-table-wrap'); w.scrollTop = keepScroll[0]; w.scrollLeft = keepScroll[1]; }
 }
 
 function openPondDetail(pondId){
