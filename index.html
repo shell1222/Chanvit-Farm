@@ -4816,14 +4816,28 @@ function renderRankingTab(){
       }
     });
   });
-  entries = labelCyclesByPond(entries).filter(e => e.status.status === 'closed');
+  // Crop number: per pond per release year, ordered by release date (only shown when that pond had more than one crop that year)
+  const cropGroups = {};
+  STATE.ponds.forEach(p => {
+    getPondCycles(p.id).forEach(c => {
+      const key = p.id + '|' + (c.releaseDate ? c.releaseDate.slice(0,4) : '');
+      (cropGroups[key] = cropGroups[key] || []).push(c);
+    });
+  });
+  const cropLabel = (pondId, cycle) => {
+    const g = cropGroups[pondId + '|' + (cycle.releaseDate ? cycle.releaseDate.slice(0,4) : '')] || [];
+    if(g.length <= 1) return '';
+    const sorted = g.slice().sort((a,b) => String(a.releaseDate||'').localeCompare(String(b.releaseDate||'')) || (a.ts||0) - (b.ts||0));
+    return ' (ครอป ' + (sorted.indexOf(cycle) + 1) + ')';
+  };
+  entries = entries.filter(e => e.status.status === 'closed');
   const safe = t => String(t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const rows = entries.map(e => {
     const hv = (STATE.pondHarvests && STATE.pondHarvests[e.cycleId]) || [];
     const revenue = hv.reduce((s,h)=>s+(parseFloat(h.revenue)||0),0) || (parseFloat(e.status.revenue)||0);
     const cost = cycleTotalCost(e.cycleId);
     const yr = e.status.releaseDate ? ' · ' + (parseInt(e.status.releaseDate.slice(0,4),10)+543) : '';
-    return { ...e, revenue, cost, profit: revenue - cost, name: 'บ่อ ' + e.pondId + (year === 'all' ? yr : e.cycleLabel) };
+    return { ...e, revenue, cost, profit: revenue - cost, name: 'บ่อ ' + e.pondId + cropLabel(e.pondId, e.status) + (year === 'all' ? yr : '') };
   });
   const fmt = v => Math.round(v).toLocaleString('th-TH');
   const medal = i => ['🥇','🥈','🥉'][i] || `<span style="display:inline-block;width:20px;text-align:center;color:var(--text-secondary);">${i+1}</span>`;
