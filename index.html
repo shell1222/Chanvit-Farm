@@ -480,6 +480,18 @@ function scrollBelowTopbar(el){
     display:flex;align-items:center;justify-content:center;padding:16px;
     backdrop-filter:blur(2px);
   }
+  .treat-table-wrap{overflow:auto;border:1px solid var(--border);border-radius:10px;max-height:55vh;}
+  .treat-table{width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px;min-width:620px;}
+  .treat-table th{position:sticky;top:0;background:#ecfdf5;color:var(--primary-dark);font-weight:700;text-align:left;padding:7px 8px;border-bottom:1px solid var(--border);white-space:nowrap;z-index:1;}
+  .treat-table td{padding:6px 8px;border-bottom:1px solid var(--border);vertical-align:top;line-height:1.45;background:#fff;}
+  .treat-table tbody tr:nth-child(even) td{background:#fafcfb;}
+  .treat-table tbody tr.editing td{background:#fef3c7;}
+  .treat-table .tt-date{position:sticky;left:0;white-space:nowrap;font-weight:700;color:var(--primary-dark);}
+  .treat-table th.tt-date{z-index:2;}
+  .treat-table .tt-q{color:var(--text-secondary);white-space:nowrap;}
+  .treat-table .tt-act{white-space:nowrap;display:flex;gap:2px;margin:2px 0 0 -6px;}
+  .treat-table .tt-items div{white-space:nowrap;}
+  .treat-table .tt-none{color:#cbd5e1;}
   .modal-box{
     background:#ffffff;border-radius:16px;width:100%;max-width:720px;
     max-height:88vh;display:flex;flex-direction:column;
@@ -1354,6 +1366,7 @@ function scrollBelowTopbar(el){
       <button class="btn-icon" onclick="closeTreatmentModal()"><i class="ti ti-x"></i></button>
     </div>
     <div class="modal-body">
+      <div id="treatEditBanner" style="display:none;padding:8px 12px;margin-bottom:10px;border-radius:10px;background:#fef3c7;border:1px solid #f59e0b;font-size:13px;color:#92400e;font-weight:600;"></div>
       <div class="field"><label>วันที่</label><input type="date" id="treatDate" onchange="loadTreatmentForDate()"></div>
       <div class="field"><label>🍚 สารผสมอาหาร</label><div id="treatPick_feedMix"></div></div>
       <div class="field"><label>💎 แร่ธาตุ</label><div id="treatPick_mineral"></div></div>
@@ -1364,9 +1377,10 @@ function scrollBelowTopbar(el){
       </div>
       <div class="field"><label>📝 หมายเหตุ</label><textarea id="treatNote" rows="2"></textarea></div>
       <div style="display:flex;gap:8px;margin:6px 0 14px;">
-        <button type="button" class="btn" style="flex:1;" onclick="saveTreatment()">บันทึก</button>
+        <button type="button" class="btn" style="flex:1;" id="treatSaveBtn" onclick="saveTreatment()">บันทึก</button>
+        <button type="button" class="btn secondary" id="treatNewBtn" style="display:none;" onclick="newTreatment()">ยกเลิกแก้ไข</button>
       </div>
-      <h3 style="font-size:14px;margin:0 0 8px;color:var(--text-secondary);">ประวัติรอบนี้ (แตะเพื่อแก้ไข)</h3>
+      <h3 style="font-size:14px;margin:0 0 8px;color:var(--text-secondary);">ประวัติรอบนี้ (กด ✏️ เพื่อแก้ไข)</h3>
       <div id="treatHistory"></div>
     </div>
   </div>
@@ -3360,11 +3374,25 @@ function treatRemove(sec, i){
 }
 function loadTreatmentForDate(){
   const date = document.getElementById('treatDate').value;
-  const r = _treatList().find(x => x.date === date) || {};
+  const found = date ? _treatList().find(x => x.date === date) : null;
+  const r = found || {};
+  // โหมดแก้ไข: วันที่เลือกมีบันทึกอยู่แล้ว
+  const banner = document.getElementById('treatEditBanner');
+  banner.style.display = found ? 'block' : 'none';
+  banner.textContent = found ? '✏️ กำลังแก้ไขบันทึกวันที่ ' + formatDate(date) : '';
+  document.getElementById('treatSaveBtn').textContent = found ? 'บันทึกการแก้ไข' : 'บันทึก';
+  document.getElementById('treatNewBtn').style.display = found ? '' : 'none';
+  document.querySelectorAll('#treatHistory tr[data-date]').forEach(tr => tr.classList.toggle('editing', tr.dataset.date === date));
   TREAT_SECTIONS.forEach(sec => { _treatSel[sec] = _treatItems(r[sec]); renderTreatPicker(sec); });
   document.getElementById('treatWaterOut').value = r.waterOut != null ? r.waterOut : '';
   document.getElementById('treatWaterIn').value = r.waterIn != null ? r.waterIn : '';
   document.getElementById('treatNote').value = r.note || '';
+}
+// ออกจากโหมดแก้ไข: กลับไปวันนี้ (ถ้าวันนี้มีบันทึกแล้ว ให้ช่องวันที่ว่างไว้ให้เลือกเอง)
+function newTreatment(){
+  const today = todayStr();
+  document.getElementById('treatDate').value = _treatList().some(x => x.date === today) ? '' : today;
+  loadTreatmentForDate();
 }
 function editTreatment(date){
   document.getElementById('treatDate').value = date;
@@ -3399,6 +3427,7 @@ function saveTreatment(){
   logActivity('บันทึกสาร/แร่ธาตุ/ฆ่าเชื้อ', 'บ่อ ' + selectedPondId + ' วันที่ ' + date);
   saveState();
   renderTreatmentHistory();
+  loadTreatmentForDate();
   showToast('บันทึกแล้ว');
 }
 function deleteTreatment(date){
@@ -3414,15 +3443,39 @@ function renderTreatmentHistory(){
   const el = document.getElementById('treatHistory');
   const list = _treatList();
   if(!list.length){ el.innerHTML = '<div class="empty-state">ยังไม่มีบันทึก</div>'; return; }
-  const line = (icon, label, v) => v ? `<div style="font-size:13px;margin-top:2px;"><span style="color:var(--text-secondary);">${icon} ${label}:</span> ${_treatEsc(v).replace(/\n/g,'<br>')}</div>` : '';
-  el.innerHTML = list.map(r => `
-    <div onclick="editTreatment('${r.date}')" style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;margin-bottom:8px;cursor:pointer;background:#fcfdfc;">
-      <div style="display:flex;justify-content:space-between;align-items:center;">
-        <b style="color:var(--primary-dark);">${_treatEsc(r.date)}</b>
-        <button type="button" class="btn-icon" style="font-size:15px;color:#dc2626;" onclick="event.stopPropagation();deleteTreatment('${r.date}')"><i class="ti ti-trash"></i></button>
-      </div>
-      ${line('🍚','สารผสมอาหาร',_treatItemsText(r.feedMix,'feedMix'))}${line('💎','แร่ธาตุ',_treatItemsText(r.mineral,'mineral'))}${line('🧴','ฆ่าเชื้อ/ปรับน้ำ',_treatItemsText(r.disinfect,'disinfect'))}${line('🔽','ถ่ายน้ำ',r.waterOut != null ? r.waterOut + ' ซม.' : '')}${line('🔼','เข้าน้ำ',r.waterIn != null ? r.waterIn + ' ซม.' : '')}${line('📝','หมายเหตุ',r.note)}
-    </div>`).join('');
+  const cur = document.getElementById('treatDate').value;
+  const none = '<span class="tt-none">-</span>';
+  // รายการในช่อง: หนึ่งบรรทัดต่อหนึ่งตัว "ชื่อ จำนวน"
+  const items = (v, sec) => {
+    const arr = _treatItems(v);
+    if(!arr.length) return none;
+    return arr.map(x => {
+      const q = String(x.qty || '').trim();
+      const unit = sec === 'feedMix' && /^\d+(\.\d+)?$/.test(q) ? ' ก./กก.' : '';
+      return '<div>' + _treatEsc(x.name) + (q ? ' <span class="tt-q">' + _treatEsc(q) + unit + '</span>' : '') + '</div>';
+    }).join('');
+  };
+  const water = r => {
+    const p = [];
+    if(r.waterOut != null) p.push('🔽 ถ่าย ' + r.waterOut);
+    if(r.waterIn != null) p.push('🔼 เข้า ' + r.waterIn);
+    return p.length ? p.join('<br>') : none;
+  };
+  el.innerHTML = `<div class="treat-table-wrap"><table class="treat-table">
+    <thead><tr><th class="tt-date">วันที่</th><th>🍚 สารผสมอาหาร</th><th>💎 แร่ธาตุ</th><th>🧴 ฆ่าเชื้อ/ปรับน้ำ</th><th>💧 น้ำ (ซม.)</th><th>📝 หมายเหตุ</th></tr></thead>
+    <tbody>${list.map(r => `<tr data-date="${_treatEsc(r.date)}"${r.date === cur ? ' class="editing"' : ''}>
+      <td class="tt-date">${_treatEsc(formatDateShort(r.date))}
+        <div class="tt-act">
+          <button type="button" class="btn-icon" style="font-size:16px;color:var(--primary);" title="แก้ไข" onclick="editTreatment('${r.date}')"><i class="ti ti-pencil"></i></button>
+          <button type="button" class="btn-icon" style="font-size:16px;color:#dc2626;" title="ลบ" onclick="deleteTreatment('${r.date}')"><i class="ti ti-trash"></i></button>
+        </div>
+      </td>
+      <td class="tt-items">${items(r.feedMix,'feedMix')}</td>
+      <td class="tt-items">${items(r.mineral,'mineral')}</td>
+      <td class="tt-items">${items(r.disinfect,'disinfect')}</td>
+      <td style="white-space:nowrap;">${water(r)}</td>
+      <td style="min-width:110px;">${r.note ? _treatEsc(r.note).replace(/\n/g,'<br>') : none}</td>
+    </tr>`).join('')}</tbody></table></div>`;
 }
 
 function openPondDetail(pondId){
