@@ -1836,6 +1836,8 @@ function startRealtimeSync(){
     if(Date.now() < _pauseSnapshotUntil) return;
     applyLoaded(doc.data());
     reRenderActiveTab();
+    // หน้าต่างบันทึกสารเปิดอยู่: อัปเดตตารางประวัติ (ไม่ล้างฟอร์มที่กำลังกรอก)
+    if(document.getElementById("treatmentModal").style.display === "flex") renderTreatmentHistory();
   }, (err) => {
     console.error('Realtime sync error:', err);
   });
@@ -3242,15 +3244,18 @@ function updatePondDetailFeed(){
 
 /* ── บันทึกสารผสมอาหาร / แร่ธาตุ / ฆ่าเชื้อ รายวัน (เก็บต่อรอบ: STATE.pondTreatments[cycleId]) ── */
 function _treatEsc(t){ return String(t==null?'':t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-function _treatCycle(){ return selectedPondId ? getCurrentCycle(selectedPondId) : null; }
+// บ่อของหน้าต่างนี้ เก็บแยกไว้ — selectedPondId ถูกล้างเมื่อซิงก์ข้อมูลจาก Cloud (renderPondStatusTab)
+let _treatPondId = null;
+function _treatCycle(){ return _treatPondId ? getCurrentCycle(_treatPondId) : null; }
 function _treatList(){
   const c = _treatCycle();
   return (c && STATE.pondTreatments && STATE.pondTreatments[c.cycleId]) || [];
 }
 function openTreatmentModal(){
+  _treatPondId = selectedPondId;
   const c = _treatCycle();
   if(!c || !c.cycleId){ showToast('บ่อนี้ยังไม่มีรอบการเลี้ยง'); return; }
-  document.getElementById('treatTitle').textContent = selectedPondId;
+  document.getElementById('treatTitle').textContent = _treatPondId;
   document.getElementById('treatDate').value = todayStr();
   loadTreatmentForDate();
   renderTreatmentHistory();
@@ -3439,7 +3444,7 @@ function _treatCm(id){
 }
 function saveTreatment(){
   const c = _treatCycle();
-  if(!c || !c.cycleId) return;
+  if(!c || !c.cycleId){ showToast("⚠️ ไม่พบรอบการเลี้ยงของบ่อนี้ กรุณาปิดแล้วเปิดหน้าต่างใหม่"); return; }
   const date = document.getElementById('treatDate').value;
   if(!date){ showToast('กรุณาเลือกวันที่'); return; }
   const rec = {
@@ -3461,7 +3466,7 @@ function saveTreatment(){
   if(rec.feedMix.length || rec.mineral.length || rec.disinfect.length || rec.waterOut != null || rec.waterIn != null || rec.note) list.push(rec);
   list.sort((a,b) => a.date < b.date ? 1 : -1);
   STATE.pondTreatments[c.cycleId] = list;
-  logActivity('บันทึกสาร/แร่ธาตุ/ฆ่าเชื้อ', 'บ่อ ' + selectedPondId + ' วันที่ ' + date + (moving ? ' (ย้ายจาก ' + from + ')' : ''));
+  logActivity('บันทึกสาร/แร่ธาตุ/ฆ่าเชื้อ', 'บ่อ ' + _treatPondId + ' วันที่ ' + date + (moving ? ' (ย้ายจาก ' + from + ')' : ''));
   saveState();
   renderTreatmentHistory();
   loadTreatmentForDate();
@@ -3471,7 +3476,7 @@ function deleteTreatment(date){
   const c = _treatCycle();
   if(!c || !confirm('ลบรายการวันที่ ' + date + ' ?')) return;
   STATE.pondTreatments[c.cycleId] = _treatList().filter(x => x.date !== date);
-  logActivity('ลบสาร/แร่ธาตุ/ฆ่าเชื้อ', 'บ่อ ' + selectedPondId + ' วันที่ ' + date);
+  logActivity('ลบสาร/แร่ธาตุ/ฆ่าเชื้อ', 'บ่อ ' + _treatPondId + ' วันที่ ' + date);
   saveState();
   if(document.getElementById('treatDate').value === date || _treatEditDate === date) loadTreatmentForDate();
   renderTreatmentHistory();
@@ -3480,7 +3485,6 @@ function renderTreatmentHistory(){
   const el = document.getElementById('treatHistory');
   const list = _treatList();
   if(!list.length){ el.innerHTML = '<div class="empty-state">ยังไม่มีบันทึก</div>'; return; }
-  const cur = document.getElementById('treatDate').value;
   const none = '<span class="tt-none">-</span>';
   // รายการในช่อง: หนึ่งบรรทัดต่อหนึ่งตัว "ชื่อ จำนวน"
   const items = (v, sec) => {
@@ -3500,7 +3504,7 @@ function renderTreatmentHistory(){
   };
   el.innerHTML = `<div class="treat-table-wrap"><table class="treat-table">
     <thead><tr><th class="tt-date">วันที่</th><th>🍚 สารผสมอาหาร</th><th>💎 แร่ธาตุ</th><th>🧴 ฆ่าเชื้อ/ปรับน้ำ</th><th>💧 น้ำ (ซม.)</th><th>📝 หมายเหตุ</th></tr></thead>
-    <tbody>${list.map(r => `<tr data-date="${_treatEsc(r.date)}"${r.date === cur ? ' class="editing"' : ''}>
+    <tbody>${list.map(r => `<tr data-date="${_treatEsc(r.date)}"${r.date === _treatEditDate ? ' class="editing"' : ''}>
       <td class="tt-date">${_treatEsc(formatDateShort(r.date))}
         <div class="tt-act">
           <button type="button" class="btn-icon" style="font-size:16px;color:var(--primary);" title="แก้ไข" onclick="editTreatment('${r.date}')"><i class="ti ti-pencil"></i></button>
