@@ -1160,15 +1160,36 @@ function scrollBelowTopbar(el){
         <select id="rankYearSelect" onchange="renderRankingTab()" style="border:1.5px solid var(--border);border-radius:10px;padding:6px 10px;font-size:13px;font-family:inherit;background:#fff;"></select>
       </div>
       <p class="hint" style="margin-bottom:10px;">นับเฉพาะบ่อที่ปิดแล้ว (แตะที่บ่อเพื่อดูรายละเอียด)</p>
+      <div id="rankViewBtns" style="display:flex;gap:6px;margin-bottom:10px;">
+        <button type="button" data-view="pond" onclick="setRankView('pond')" style="flex:1;padding:8px 10px;border-radius:10px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer;">🦐 อันดับบ่อ</button>
+        <button type="button" data-view="caretaker" onclick="setRankView('caretaker')" style="flex:1;padding:8px 10px;border-radius:10px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer;">👷 คนเลี้ยง</button>
+      </div>
       <div id="rankSummary" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;"></div>
     </div>
-    <div class="card">
-      <h2>💰 ยอดขายสูงสุด</h2>
-      <div id="rankRevenueList" class="hbar-list"></div>
+    <div id="rankPondView">
+      <div class="card">
+        <h2>💰 ยอดขายสูงสุด</h2>
+        <div id="rankRevenueList" class="hbar-list"></div>
+      </div>
+      <div class="card">
+        <h2>📈 กำไรสูงสุด</h2>
+        <div id="rankProfitList" class="hbar-list"></div>
+      </div>
     </div>
-    <div class="card">
-      <h2>📈 กำไรสูงสุด</h2>
-      <div id="rankProfitList" class="hbar-list"></div>
+    <div id="rankCaretakerView" style="display:none;">
+      <div class="card">
+        <h2>⭐ กำไรเฉลี่ยต่อครอป</h2>
+        <p class="hint" style="margin-bottom:10px;">ใช้ชื่อผู้ดูแลบ่อที่ตั้งไว้ในข้อมูลบ่อ (แตะที่ชื่อเพื่อดูบ่อที่เลี้ยง)</p>
+        <div id="rankCtAvgList" class="hbar-list"></div>
+      </div>
+      <div class="card">
+        <h2>📈 กำไรรวม</h2>
+        <div id="rankCtProfitList" class="hbar-list"></div>
+      </div>
+      <div class="card">
+        <h2>💰 ยอดขายรวม</h2>
+        <div id="rankCtRevenueList" class="hbar-list"></div>
+      </div>
     </div>
   </div>
 
@@ -4860,8 +4881,60 @@ function renderRankingTab(){
       <div style="font-size:11px;color:var(--text-secondary);font-weight:600;">${label}</div>
       <div style="font-size:16px;font-weight:800;color:var(--primary-dark);">${safe(r.name)}</div>
       <div style="font-size:13px;font-weight:700;color:${r[key]>=0?'#0f6e56':'#dc2626'};">${r[key]<0?'-':''}${fmt(Math.abs(r[key]))} ฿</div></div>` : '';
-  document.getElementById('rankSummary').innerHTML = chip('💰 ขายได้มากสุด', bRev, 'revenue') + chip('📈 กำไรมากสุด', bProf, 'profit');
+  // ─── Caretaker performance ───
+  const ctMap = {};
+  rows.filter(r => r.revenue > 0 || r.cost > 0).forEach(r => {
+    const pd = STATE.ponds.find(p => p.id === r.pondId);
+    const name = ((r.status.caretaker || (pd && pd.caretaker) || '') + '').trim() || 'ไม่ระบุ';
+    const c = ctMap[name] || (ctMap[name] = { name, crops: [], revenue: 0, cost: 0, profit: 0, wins: 0 });
+    c.crops.push(r); c.revenue += r.revenue; c.cost += r.cost; c.profit += r.profit;
+    if(r.profit > 0) c.wins++;
+  });
+  const cts = Object.values(ctMap).map(c => ({ ...c, avg: c.profit / c.crops.length }));
+  const ctList = (elId, key, colorFn) => {
+    const list = cts.slice().sort((a,b) => b[key] - a[key]);
+    const el = document.getElementById(elId);
+    if(!list.length){ el.innerHTML = '<div class="empty-state">ยังไม่มีบ่อที่ปิดแล้ว</div>'; return; }
+    const max = Math.max(1, ...list.map(c => Math.abs(c[key])));
+    el.innerHTML = list.map((c, i) => {
+      const detail = c.crops.slice().sort((a,b) => b.profit - a.profit).map(r => `
+        <div style="display:flex;justify-content:space-between;gap:8px;padding:5px 2px;border-top:1px dashed var(--border);font-size:12px;cursor:pointer;" onclick="event.stopPropagation();openPondSummaryModal('${r.pondId}','${r.cycleId}')">
+          <span>${safe(r.name)}</span>
+          <span>ขาย ${fmt(r.revenue)} · <b style="color:${r.profit>=0?'#16a34a':'#dc2626'};">กำไร ${r.profit<0?'-':''}${fmt(Math.abs(r.profit))}</b></span>
+        </div>`).join('');
+      return `
+      <div class="hbar-row" onclick="const d=this.querySelector('.rank-ct-detail');d.style.display=d.style.display==='none'?'block':'none';">
+        <div class="hbar-head"><span class="hbar-lbl">${medal(i)} ${safe(c.name)} <span style="font-size:11px;color:var(--text-secondary);font-weight:500;">· ${c.crops.length} ครอป · มีกำไร ${c.wins}/${c.crops.length}</span></span><span class="hbar-cnt" style="color:${colorFn(c)};">${c[key] < 0 ? '-' : ''}${fmt(Math.abs(c[key]))} ฿</span></div>
+        <div class="hbar-track"><div class="hbar-fill" style="width:${Math.round(Math.abs(c[key]) / max * 100)}%;background:${colorFn(c)};"></div></div>
+        <div class="rank-ct-detail" style="display:none;margin-top:6px;">${detail}</div>
+      </div>`;
+    }).join('');
+  };
+  ctList('rankCtAvgList', 'avg', c => c.avg >= 0 ? '#16a34a' : '#dc2626');
+  ctList('rankCtProfitList', 'profit', c => c.profit >= 0 ? '#16a34a' : '#dc2626');
+  ctList('rankCtRevenueList', 'revenue', () => '#0f6e56');
+
+  const view = window._rankView || 'pond';
+  document.getElementById('rankPondView').style.display = view === 'pond' ? '' : 'none';
+  document.getElementById('rankCaretakerView').style.display = view === 'caretaker' ? '' : 'none';
+  document.querySelectorAll('#rankViewBtns button').forEach(b => {
+    const on = b.dataset.view === view;
+    b.style.background = on ? 'var(--primary)' : '#fff';
+    b.style.color = on ? '#fff' : 'var(--text-secondary)';
+    b.style.border = '1.5px solid ' + (on ? 'var(--primary)' : 'var(--border)');
+  });
+  if(view === 'caretaker'){
+    const bestCt = key => cts.length ? cts.reduce((a,b) => b[key] > a[key] ? b : a) : null;
+    const ctChip = (label, c, key, sub) => c ? `<div style="flex:1;min-width:150px;padding:10px 12px;border-radius:12px;background:#f0fdf4;border:1px solid var(--border);">
+      <div style="font-size:11px;color:var(--text-secondary);font-weight:600;">${label}</div>
+      <div style="font-size:16px;font-weight:800;color:var(--primary-dark);">${safe(c.name)}</div>
+      <div style="font-size:13px;font-weight:700;color:${c[key]>=0?'#0f6e56':'#dc2626'};">${c[key]<0?'-':''}${fmt(Math.abs(c[key]))} ฿${sub}</div></div>` : '';
+    document.getElementById('rankSummary').innerHTML = ctChip('⭐ กำไรเฉลี่ยต่อครอปสูงสุด', bestCt('avg'), 'avg', ' / ครอป') + ctChip('📈 กำไรรวมมากสุด', bestCt('profit'), 'profit', '');
+  } else {
+    document.getElementById('rankSummary').innerHTML = chip('💰 ขายได้มากสุด', bRev, 'revenue') + chip('📈 กำไรมากสุด', bProf, 'profit');
+  }
 }
+function setRankView(v){ window._rankView = v; renderRankingTab(); }
 
 function changeSummaryYear(y){
   summaryYear = parseInt(y,10);
