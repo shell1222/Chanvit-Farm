@@ -1358,6 +1358,10 @@ function scrollBelowTopbar(el){
       <div class="field"><label>🍚 สารผสมอาหาร</label><div id="treatPick_feedMix"></div></div>
       <div class="field"><label>💎 แร่ธาตุ</label><div id="treatPick_mineral"></div></div>
       <div class="field"><label>🧴 ฆ่าเชื้อ / ปรับน้ำ</label><div id="treatPick_disinfect"></div></div>
+      <div class="row2">
+        <div class="field"><label>🔽 ถ่ายน้ำ (ซม.)</label><input type="number" id="treatWaterOut" inputmode="decimal" min="0" step="any" placeholder="0"></div>
+        <div class="field"><label>🔼 เข้าน้ำ (ซม.)</label><input type="number" id="treatWaterIn" inputmode="decimal" min="0" step="any" placeholder="0"></div>
+      </div>
       <div class="field"><label>📝 หมายเหตุ</label><textarea id="treatNote" rows="2"></textarea></div>
       <div style="display:flex;gap:8px;margin:6px 0 14px;">
         <button type="button" class="btn" style="flex:1;" onclick="saveTreatment()">บันทึก</button>
@@ -1762,7 +1766,7 @@ let _pauseSnapshotUntil = 0;
 
 // ── ป้องกันเครื่องที่เปิดเวอร์ชันเก่าค้างไว้บันทึกทับข้อมูล ──
 // เพิ่มเลขนี้ทุกครั้งที่ deploy — เครื่องที่ใช้เวอร์ชันต่ำกว่า minAppVersion บนคลาวด์จะบันทึกไม่ได้และถูกให้รีเฟรช
-const APP_VERSION = 2026121902;
+const APP_VERSION = 2026121903;
 let _appOutdated = false;
 function checkAppVersion(data){
   if(!data || !(data.minAppVersion > APP_VERSION) || _appOutdated) return;
@@ -3349,12 +3353,19 @@ function loadTreatmentForDate(){
   const date = document.getElementById('treatDate').value;
   const r = _treatList().find(x => x.date === date) || {};
   TREAT_SECTIONS.forEach(sec => { _treatSel[sec] = _treatItems(r[sec]); renderTreatPicker(sec); });
+  document.getElementById('treatWaterOut').value = r.waterOut != null ? r.waterOut : '';
+  document.getElementById('treatWaterIn').value = r.waterIn != null ? r.waterIn : '';
   document.getElementById('treatNote').value = r.note || '';
 }
 function editTreatment(date){
   document.getElementById('treatDate').value = date;
   loadTreatmentForDate();
   document.querySelector('#treatmentModal .modal-body').scrollTop = 0;
+}
+// ค่าเซนติเมตรจากช่องกรอก: ว่าง/ไม่ใช่ตัวเลข = null (ไม่ได้บันทึก)
+function _treatCm(id){
+  const v = parseFloat(document.getElementById(id).value);
+  return isNaN(v) || v < 0 ? null : v;
 }
 function saveTreatment(){
   const c = _treatCycle();
@@ -3366,12 +3377,14 @@ function saveTreatment(){
     feedMix: _treatSel.feedMix.map(x => ({ name:x.name, qty:String(x.qty||'').trim() })),
     mineral: _treatSel.mineral.map(x => ({ name:x.name, qty:String(x.qty||'').trim() })),
     disinfect: _treatSel.disinfect.map(x => ({ name:x.name, qty:String(x.qty||'').trim() })),
+    waterOut: _treatCm('treatWaterOut'),
+    waterIn: _treatCm('treatWaterIn'),
     note: document.getElementById('treatNote').value.trim(),
     user: STATE.currentUser || null, ts: Date.now()
   };
   if(!STATE.pondTreatments) STATE.pondTreatments = {};
   const list = (STATE.pondTreatments[c.cycleId] || []).filter(x => x.date !== date);
-  if(rec.feedMix.length || rec.mineral.length || rec.disinfect.length || rec.note) list.push(rec);
+  if(rec.feedMix.length || rec.mineral.length || rec.disinfect.length || rec.waterOut != null || rec.waterIn != null || rec.note) list.push(rec);
   list.sort((a,b) => a.date < b.date ? 1 : -1);
   STATE.pondTreatments[c.cycleId] = list;
   logActivity('บันทึกสาร/แร่ธาตุ/ฆ่าเชื้อ', 'บ่อ ' + selectedPondId + ' วันที่ ' + date);
@@ -3399,7 +3412,7 @@ function renderTreatmentHistory(){
         <b style="color:var(--primary-dark);">${_treatEsc(r.date)}</b>
         <button type="button" class="btn-icon" style="font-size:15px;color:#dc2626;" onclick="event.stopPropagation();deleteTreatment('${r.date}')"><i class="ti ti-trash"></i></button>
       </div>
-      ${line('🍚','สารผสมอาหาร',_treatItemsText(r.feedMix))}${line('💎','แร่ธาตุ',_treatItemsText(r.mineral))}${line('🧴','ฆ่าเชื้อ/ปรับน้ำ',_treatItemsText(r.disinfect))}${line('📝','หมายเหตุ',r.note)}
+      ${line('🍚','สารผสมอาหาร',_treatItemsText(r.feedMix))}${line('💎','แร่ธาตุ',_treatItemsText(r.mineral))}${line('🧴','ฆ่าเชื้อ/ปรับน้ำ',_treatItemsText(r.disinfect))}${line('🔽','ถ่ายน้ำ',r.waterOut != null ? r.waterOut + ' ซม.' : '')}${line('🔼','เข้าน้ำ',r.waterIn != null ? r.waterIn + ' ซม.' : '')}${line('📝','หมายเหตุ',r.note)}
     </div>`).join('');
 }
 
