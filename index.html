@@ -481,7 +481,7 @@ function scrollBelowTopbar(el){
     backdrop-filter:blur(2px);
   }
   .treat-table-wrap{overflow:auto;border:1px solid var(--border);border-radius:10px;max-height:55vh;}
-  .treat-table{width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px;min-width:620px;}
+  .treat-table{width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px;min-width:720px;}
   .treat-table th{position:sticky;top:0;background:#ecfdf5;color:var(--primary-dark);font-weight:700;text-align:left;padding:7px 8px;border-bottom:1px solid var(--border);white-space:nowrap;z-index:1;}
   .treat-table td{padding:6px 8px;border-bottom:1px solid var(--border);vertical-align:top;line-height:1.45;background:#fff;}
   .treat-table tbody tr:nth-child(even) td{background:#fafcfb;}
@@ -1371,6 +1371,7 @@ function scrollBelowTopbar(el){
       <div class="field"><label>🍚 สารผสมอาหาร</label><div id="treatPick_feedMix"></div></div>
       <div class="field"><label>💎 แร่ธาตุ</label><div id="treatPick_mineral"></div></div>
       <div class="field"><label>🧴 ฆ่าเชื้อ / ปรับน้ำ</label><div id="treatPick_disinfect"></div></div>
+      <div class="field"><label>🦠 จุลินทรีย์</label><div id="treatPick_microbe"></div></div>
       <div class="row2">
         <div class="field"><label>🔽 ถ่ายน้ำ (ซม.)</label><input type="number" id="treatWaterOut" inputmode="decimal" min="0" step="any" placeholder="0"></div>
         <div class="field"><label>🔼 เข้าน้ำ (ซม.)</label><input type="number" id="treatWaterIn" inputmode="decimal" min="0" step="any" placeholder="0"></div>
@@ -3263,14 +3264,15 @@ function openTreatmentModal(){
 }
 function closeTreatmentModal(){ document.getElementById('treatmentModal').style.display = 'none'; }
 // ── ตัวเลือกชื่อแบบแตะเลือก ──
-const TREAT_SECTIONS = ['feedMix','mineral','disinfect'];
+const TREAT_SECTIONS = ['feedMix','mineral','disinfect','microbe'];
 // ชื่อที่น่าจะใช้ในแต่ละหมวด ขึ้นก่อน (ต้องมีอยู่ในฐานข้อมูลสินค้าหรือเคยใช้ถึงจะแสดง)
 const TREAT_PRESETS = {
   feedMix: ['เลโว่โปร','ไบโอติก','ฟิกเซอร์','นิวทริมิกส์','อิมูวิต','ฟูตามิน','ซาโนไลฟ์','สารคาว','ไฮพาเวอร์'],
   mineral: ['แมกนีเซียม','แคลเซียม','โพแทสเซียม','โซเดียม','เคแมก','แคปซิแมกส์','ไลก้า','ศิลาทอง','ซีโอไลท์'],
-  disinfect: ['คลอรีน','ไอโอดีนแกลลอน','ไอโอดีนขวดเล็ก','ด่างทับทิม','Potassium Permanganate','เวอร์คอน','ไฮโดรเจน','ฟอร์ส','ซันเทอร์แร็กส์','คอปเปอร์','อ๊อกผง','จุลินทรีย์ไทยยู','ไมโครบอล','มาสเตอร์คลีน','จับตะกอน']
+  disinfect: ['คลอรีน','ไอโอดีนแกลลอน','ไอโอดีนขวดเล็ก','ด่างทับทิม','Potassium Permanganate','เวอร์คอน','ไฮโดรเจน','ฟอร์ส','ซันเทอร์แร็กส์','คอปเปอร์','อ๊อกผง','จับตะกอน'],
+  microbe: ['ไบโอติก','ไบโอติกแมก','มาสเตอร์คลีน','ไมโครบอล','ฟิกเซอร์','จุลินทรีย์ไทยยู','เอคโค่มารีน','ซาโนไลฟ์','บีบลูม','อีเอ็ม','เนอร์สแบค']
 };
-let _treatSel = { feedMix:[], mineral:[], disinfect:[] };
+let _treatSel = { feedMix:[], mineral:[], disinfect:[], microbe:[] };
 // รองรับข้อมูลเก่าที่เป็นข้อความ "a, b" และแบบใหม่ [{name, qty}]
 function _treatItems(v){
   if(Array.isArray(v)) return v.filter(x => x && x.name).map(x => ({ name:String(x.name), qty:x.qty || '' }));
@@ -3287,9 +3289,10 @@ function _treatItemsText(v, sec){
 const TREAT_PRODUCT_CATS = ['chemical','water_cond','chemical_dis','microbe','supplement','other'];
 // หมวดสินค้าที่ตรงกับแต่ละช่อง — ขึ้นในรายการแตะเลือกก่อน
 const TREAT_SEC_CATS = {
-  feedMix: ['supplement','microbe'],
+  feedMix: ['supplement'],
   mineral: ['water_cond','chemical'],
-  disinfect: ['chemical_dis','water_cond','microbe']
+  disinfect: ['chemical_dis','water_cond'],
+  microbe: ['microbe']
 };
 function _treatAllNames(){
   const names = [];
@@ -3452,6 +3455,7 @@ function saveTreatment(){
     feedMix: _treatSel.feedMix.map(x => ({ name:x.name, qty:String(x.qty||'').trim() })),
     mineral: _treatSel.mineral.map(x => ({ name:x.name, qty:String(x.qty||'').trim() })),
     disinfect: _treatSel.disinfect.map(x => ({ name:x.name, qty:String(x.qty||'').trim() })),
+    microbe: _treatSel.microbe.map(x => ({ name:x.name, qty:String(x.qty||'').trim() })),
     waterOut: _treatCm('treatWaterOut'),
     waterIn: _treatCm('treatWaterIn'),
     note: document.getElementById('treatNote').value.trim(),
@@ -3463,7 +3467,7 @@ function saveTreatment(){
   if(moving && _treatList().some(x => x.date === date) &&
      !confirm('วันที่ ' + formatDate(date) + ' มีบันทึกอยู่แล้ว ต้องการแทนที่ด้วยบันทึกนี้ไหม?')) return;
   const list = (STATE.pondTreatments[c.cycleId] || []).filter(x => x.date !== date && !(moving && x.date === from));
-  if(rec.feedMix.length || rec.mineral.length || rec.disinfect.length || rec.waterOut != null || rec.waterIn != null || rec.note) list.push(rec);
+  if(rec.feedMix.length || rec.mineral.length || rec.disinfect.length || rec.microbe.length || rec.waterOut != null || rec.waterIn != null || rec.note) list.push(rec);
   list.sort((a,b) => a.date < b.date ? 1 : -1);
   STATE.pondTreatments[c.cycleId] = list;
   logActivity('บันทึกสาร/แร่ธาตุ/ฆ่าเชื้อ', 'บ่อ ' + _treatPondId + ' วันที่ ' + date + (moving ? ' (ย้ายจาก ' + from + ')' : ''));
@@ -3503,7 +3507,7 @@ function renderTreatmentHistory(){
     return p.length ? p.join('<br>') : none;
   };
   el.innerHTML = `<div class="treat-table-wrap"><table class="treat-table">
-    <thead><tr><th class="tt-date">วันที่</th><th>🍚 สารผสมอาหาร</th><th>💎 แร่ธาตุ</th><th>🧴 ฆ่าเชื้อ/ปรับน้ำ</th><th>💧 น้ำ (ซม.)</th><th>📝 หมายเหตุ</th></tr></thead>
+    <thead><tr><th class="tt-date">วันที่</th><th>🍚 สารผสมอาหาร</th><th>💎 แร่ธาตุ</th><th>🧴 ฆ่าเชื้อ/ปรับน้ำ</th><th>🦠 จุลินทรีย์</th><th>💧 น้ำ (ซม.)</th><th>📝 หมายเหตุ</th></tr></thead>
     <tbody>${list.map(r => `<tr data-date="${_treatEsc(r.date)}"${r.date === _treatEditDate ? ' class="editing"' : ''}>
       <td class="tt-date">${_treatEsc(formatDateShort(r.date))}
         <div class="tt-act">
@@ -3514,6 +3518,7 @@ function renderTreatmentHistory(){
       <td class="tt-items">${items(r.feedMix,'feedMix')}</td>
       <td class="tt-items">${items(r.mineral,'mineral')}</td>
       <td class="tt-items">${items(r.disinfect,'disinfect')}</td>
+      <td class="tt-items">${items(r.microbe,'microbe')}</td>
       <td style="white-space:nowrap;">${water(r)}</td>
       <td style="min-width:110px;">${r.note ? _treatEsc(r.note).replace(/\n/g,'<br>') : none}</td>
     </tr>`).join('')}</tbody></table></div>`;
