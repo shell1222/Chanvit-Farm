@@ -3469,9 +3469,11 @@ function treatTouch(f){ _treatDirty.add(f); _treatUpdateEditUI(); }
 
 // สิ่งที่กำลังแก้ไข: null = บันทึกใหม่ | {dates, fields:null} = ทั้งวัน | {dates, fields:[...]} = เฉพาะช่องนั้นทั้งช่วง
 let _treatEdit = null;
-// ช่องที่จะเขียนเมื่อบันทึกเป็นช่วง
+// ช่องที่จะเขียนเมื่อบันทึกเป็นช่วง: ทุกช่องที่มีข้อมูลในฟอร์ม + ช่องที่ผู้ใช้ล้างเอง + ช่องที่กำลังแก้เป็นช่วง
+// (ช่องที่ว่างและไม่ได้แตะ = ไม่เปลี่ยนข้อมูลเดิมของแต่ละวัน)
 function _treatRangeFields(){
-  return TREAT_FIELDS.filter(f => _treatDirty.has(f) || (_treatEdit && _treatEdit.fields && _treatEdit.fields.includes(f)));
+  const form = _treatFormRec();
+  return TREAT_FIELDS.filter(f => !_treatFieldEmpty(form, f) || _treatDirty.has(f) || (_treatEdit && _treatEdit.fields && _treatEdit.fields.includes(f)));
 }
 function _treatIsRangeMode(dates){ return dates.length > 1 || !!(_treatEdit && _treatEdit.fields); }
 // วันในช่วงที่มีข้อมูลเดิมในช่องที่จะเขียนและต่างจากที่กรอก
@@ -3510,9 +3512,11 @@ function _treatUpdateEditUI(){
   let im = '';
   if(to && to < from) im = '⚠️ "ถึงวันที่" ต้องไม่ก่อน "วันที่"';
   else if(rangeMode){
+    const form = _treatFormRec();
+    const put = fields.filter(f => !_treatFieldEmpty(form, f)), clr = fields.filter(f => _treatFieldEmpty(form, f));
     im = fields.length
-      ? '📅 จะใช้ ' + labels(fields) + ' กับ ' + _treatRangeLabel(target) + ' · ช่องอื่นของแต่ละวันไม่เปลี่ยน'
-      : '📅 ช่วง ' + _treatRangeLabel(target) + ': เลือก/แก้ช่องที่ต้องการใช้ทุกวัน (ช่องที่ไม่ได้แตะจะไม่เปลี่ยน)';
+      ? '📅 ' + _treatRangeLabel(target) + ':' + (put.length ? ' ใช้ ' + labels(put) + ' ทุกวัน' : '') + (clr.length ? ' · ล้าง ' + labels(clr) : '') + ' · ช่องว่างอื่นๆ ไม่เปลี่ยนข้อมูลเดิม'
+      : '📅 ช่วง ' + _treatRangeLabel(target) + ': เลือกข้อมูลที่ต้องการใช้ทุกวัน';
   }
   const clash = from && !(to && to < from) ? _treatClashDays(target).length : 0;
   if(clash) im += (im ? ' · ' : '') + '⚠️ มีข้อมูลเดิมต่างกัน ' + clash + ' วัน จะถูกแทนที่';
@@ -3589,7 +3593,7 @@ function saveTreatment(){
   const edDates = ed ? ed.dates : [];
   const rangeMode = _treatIsRangeMode(dates);
   const fields = rangeMode ? _treatRangeFields() : TREAT_FIELDS;
-  if(rangeMode && !fields.length){ showToast('เลือก/แก้ช่องที่ต้องการใช้กับทุกวันในช่วงก่อน'); return; }
+  if(rangeMode && !fields.length){ showToast('ยังไม่มีข้อมูลที่จะบันทึกในช่วงนี้'); return; }
   const clash = _treatClashDays(dates);
   if(clash.length && !confirm('มีข้อมูลเดิมที่ต่างกัน ' + clash.length + ' วัน (' + clash.map(formatDateShort).join(', ') + ')\nต้องการแทนที่ไหม?')) return;
   if(!STATE.pondTreatments) STATE.pondTreatments = {};
