@@ -1367,7 +1367,7 @@ function scrollBelowTopbar(el){
     </div>
     <div class="modal-body">
       <div id="treatEditBanner" style="display:none;padding:8px 12px;margin-bottom:10px;border-radius:10px;background:#fef3c7;border:1px solid #f59e0b;font-size:13px;color:#92400e;font-weight:600;"></div>
-      <div class="field"><label>วันที่</label><input type="date" id="treatDate" onchange="loadTreatmentForDate()"></div>
+      <div class="field"><label>วันที่</label><input type="date" id="treatDate" onchange="treatDateChanged()"></div>
       <div class="field"><label>🍚 สารผสมอาหาร</label><div id="treatPick_feedMix"></div></div>
       <div class="field"><label>💎 แร่ธาตุ</label><div id="treatPick_mineral"></div></div>
       <div class="field"><label>🧴 ฆ่าเชื้อ / ปรับน้ำ</label><div id="treatPick_disinfect"></div></div>
@@ -3372,17 +3372,37 @@ function treatRemove(sec, i){
   _treatSel[sec].splice(i, 1);
   renderTreatSelected(sec);
 }
+// วันที่ของบันทึกที่กำลังแก้ไข (null = บันทึกใหม่) — ใช้ย้ายบันทึกไปวันอื่นได้
+let _treatEditDate = null;
+function _treatUpdateEditUI(){
+  const date = document.getElementById('treatDate').value;
+  const ed = _treatEditDate;
+  const banner = document.getElementById('treatEditBanner');
+  let msg = '';
+  if(ed){
+    if(!date || date === ed) msg = '✏️ กำลังแก้ไขบันทึกวันที่ ' + formatDate(ed);
+    else {
+      msg = '✏️ ย้ายบันทึกจากวันที่ ' + formatDate(ed) + ' → ' + formatDate(date);
+      if(_treatList().some(x => x.date === date)) msg += ' (วันที่นี้มีบันทึกอยู่แล้ว จะถูกแทนที่)';
+    }
+  }
+  banner.style.display = ed ? 'block' : 'none';
+  banner.textContent = msg;
+  document.getElementById('treatSaveBtn').textContent = ed ? 'บันทึกการแก้ไข' : 'บันทึก';
+  document.getElementById('treatNewBtn').style.display = ed ? '' : 'none';
+  document.querySelectorAll('#treatHistory tr[data-date]').forEach(tr => tr.classList.toggle('editing', tr.dataset.date === ed));
+}
+// เปลี่ยนวันที่: ถ้ากำลังแก้ไขอยู่ = ย้ายบันทึกไปวันใหม่ (เก็บข้อมูลในฟอร์มไว้), ไม่งั้นโหลดบันทึกของวันนั้น
+function treatDateChanged(){
+  if(_treatEditDate) _treatUpdateEditUI();
+  else loadTreatmentForDate();
+}
 function loadTreatmentForDate(){
   const date = document.getElementById('treatDate').value;
   const found = date ? _treatList().find(x => x.date === date) : null;
   const r = found || {};
-  // โหมดแก้ไข: วันที่เลือกมีบันทึกอยู่แล้ว
-  const banner = document.getElementById('treatEditBanner');
-  banner.style.display = found ? 'block' : 'none';
-  banner.textContent = found ? '✏️ กำลังแก้ไขบันทึกวันที่ ' + formatDate(date) : '';
-  document.getElementById('treatSaveBtn').textContent = found ? 'บันทึกการแก้ไข' : 'บันทึก';
-  document.getElementById('treatNewBtn').style.display = found ? '' : 'none';
-  document.querySelectorAll('#treatHistory tr[data-date]').forEach(tr => tr.classList.toggle('editing', tr.dataset.date === date));
+  _treatEditDate = found ? date : null;
+  _treatUpdateEditUI();
   TREAT_SECTIONS.forEach(sec => { _treatSel[sec] = _treatItems(r[sec]); renderTreatPicker(sec); });
   document.getElementById('treatWaterOut').value = r.waterOut != null ? r.waterOut : '';
   document.getElementById('treatWaterIn').value = r.waterIn != null ? r.waterIn : '';
@@ -3420,11 +3440,15 @@ function saveTreatment(){
     user: STATE.currentUser || null, ts: Date.now()
   };
   if(!STATE.pondTreatments) STATE.pondTreatments = {};
-  const list = (STATE.pondTreatments[c.cycleId] || []).filter(x => x.date !== date);
+  const from = _treatEditDate;
+  const moving = from && from !== date;
+  if(moving && _treatList().some(x => x.date === date) &&
+     !confirm('วันที่ ' + formatDate(date) + ' มีบันทึกอยู่แล้ว ต้องการแทนที่ด้วยบันทึกนี้ไหม?')) return;
+  const list = (STATE.pondTreatments[c.cycleId] || []).filter(x => x.date !== date && !(moving && x.date === from));
   if(rec.feedMix.length || rec.mineral.length || rec.disinfect.length || rec.waterOut != null || rec.waterIn != null || rec.note) list.push(rec);
   list.sort((a,b) => a.date < b.date ? 1 : -1);
   STATE.pondTreatments[c.cycleId] = list;
-  logActivity('บันทึกสาร/แร่ธาตุ/ฆ่าเชื้อ', 'บ่อ ' + selectedPondId + ' วันที่ ' + date);
+  logActivity('บันทึกสาร/แร่ธาตุ/ฆ่าเชื้อ', 'บ่อ ' + selectedPondId + ' วันที่ ' + date + (moving ? ' (ย้ายจาก ' + from + ')' : ''));
   saveState();
   renderTreatmentHistory();
   loadTreatmentForDate();
@@ -3436,7 +3460,7 @@ function deleteTreatment(date){
   STATE.pondTreatments[c.cycleId] = _treatList().filter(x => x.date !== date);
   logActivity('ลบสาร/แร่ธาตุ/ฆ่าเชื้อ', 'บ่อ ' + selectedPondId + ' วันที่ ' + date);
   saveState();
-  if(document.getElementById('treatDate').value === date) loadTreatmentForDate();
+  if(document.getElementById('treatDate').value === date || _treatEditDate === date) loadTreatmentForDate();
   renderTreatmentHistory();
 }
 function renderTreatmentHistory(){
