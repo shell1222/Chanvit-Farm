@@ -3230,7 +3230,6 @@ const TREAT_PRESETS = {
   disinfect: ['คลอรีน','ไอโอดีนแกลลอน','ไอโอดีนขวดเล็ก','ด่างทับทิม','Potassium Permanganate','เวอร์คอน','ไฮโดรเจน','ฟอร์ส','ซันเทอร์แร็กส์','คอปเปอร์','อ๊อกผง','จุลินทรีย์ไทยยู','ไมโครบอล','มาสเตอร์คลีน','จับตะกอน']
 };
 let _treatSel = { feedMix:[], mineral:[], disinfect:[] };
-let _treatShowAll = { feedMix:false, mineral:false, disinfect:false };
 // รองรับข้อมูลเก่าที่เป็นข้อความ "a, b" และแบบใหม่ [{name, qty}]
 function _treatItems(v){
   if(Array.isArray(v)) return v.filter(x => x && x.name).map(x => ({ name:String(x.name), qty:x.qty || '' }));
@@ -3250,47 +3249,88 @@ function _treatUsedNames(sec){
     _treatItems(r[sec]).forEach(x => { cnt[x.name] = (cnt[x.name] || 0) + 1; })));
   return Object.keys(cnt).sort((a,b) => cnt[b] - cnt[a]);
 }
-function renderTreatPicker(sec){
-  const el = document.getElementById('treatPick_' + sec);
-  if(!el) return;
+// รายชื่อทั้งหมดของหมวด เรียง: เคยใช้บ่อย → ชื่อแนะนำของหมวด → ที่เหลือในฐานข้อมูลสินค้า
+function _treatPool(sec){
   const all = _treatAllNames();
   const allSet = new Set(all);
   const used = _treatUsedNames(sec);
   const preset = (sec === 'feedMix' ? (STATE.feedMixItems || []).map(p => p.name) : []).concat(TREAT_PRESETS[sec].filter(n => allSet.has(n)));
   const seen = new Set(), ordered = [];
   [...used, ...preset, ...all].forEach(n => { if(n && !seen.has(n)){ seen.add(n); ordered.push(n); } });
-  const shortSet = new Set([...used, ...preset]);
+  return { ordered, shortSet: new Set([...used, ...preset]) };
+}
+function _treatPrice(name){
+  const p = (STATE.productCatalog || []).find(x => x.name === name);
+  return p && p.priceUnit ? p.priceUnit.toLocaleString('th-TH') + ' บ./' + (p.unit || '') : '';
+}
+// ช่องค้นหาแบบเดียวกับหน้าเพิ่มรายการสินค้า (สร้างครั้งเดียวต่อการเปิด แล้ววาดเฉพาะส่วนที่เลือกใหม่)
+function renderTreatPicker(sec){
+  const el = document.getElementById('treatPick_' + sec);
+  if(!el) return;
+  el.innerHTML = `<div id="treatSel_${sec}"></div>
+    <div class="autocomplete-wrap">
+      <input type="text" id="treatInp_${sec}" placeholder="พิมพ์เพื่อค้นหา หรือแตะเพื่อเลือก..." autocomplete="off"
+        onfocus="treatSuggest('${sec}')" oninput="treatSuggest('${sec}')"
+        onkeydown="if(event.key==='Enter'){event.preventDefault();treatPickTyped('${sec}');}"
+        onblur="setTimeout(()=>{const l=document.getElementById('treatList_${sec}');if(l)l.style.display='none';},150)">
+      <div class="autocomplete-list" id="treatList_${sec}" style="display:none;max-height:260px;overflow-y:auto;"></div>
+    </div>`;
+  renderTreatSelected(sec);
+}
+function renderTreatSelected(sec){
+  const el = document.getElementById('treatSel_' + sec);
+  if(!el) return;
+  el.innerHTML = _treatSel[sec].map((x, i) => `
+    <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;margin-bottom:6px;border:1.5px solid var(--primary);border-radius:10px;background:#f0fdf4;">
+      <span style="flex:1;font-weight:600;font-size:13px;color:var(--primary-dark);">${_treatEsc(x.name)}</span>
+      <input type="text" value="${_treatEsc(x.qty)}" placeholder="จำนวน (ไม่บังคับ)" oninput="_treatSel['${sec}'][${i}].qty=this.value" style="width:130px;padding:5px 8px;font-size:12px;">
+      <button type="button" class="btn-icon" style="font-size:15px;color:#dc2626;" onclick="treatRemove('${sec}',${i})"><i class="ti ti-x"></i></button>
+    </div>`).join('');
+}
+function treatSuggest(sec){
+  const inp = document.getElementById('treatInp_' + sec);
+  const list = document.getElementById('treatList_' + sec);
+  if(!inp || !list) return;
+  const q = inp.value.toLowerCase().trim();
+  const { ordered, shortSet } = _treatPool(sec);
   const selNames = new Set(_treatSel[sec].map(x => x.name));
-  const avail = ordered.filter(n => !selNames.has(n));
-  const shown = _treatShowAll[sec] ? avail : avail.filter(n => shortSet.has(n));
-  const hidden = avail.length - shown.length;
-  const chip = 'display:inline-flex;align-items:center;gap:4px;padding:6px 11px;margin:0 6px 6px 0;border-radius:999px;font-size:13px;font-family:inherit;cursor:pointer;';
-  const selHtml = _treatSel[sec].map((x, i) => `
-    <span style="${chip}background:var(--primary);color:#fff;border:1.5px solid var(--primary);cursor:default;">
-      ✓ ${_treatEsc(x.name)}
-      <input type="text" value="${_treatEsc(x.qty)}" placeholder="จำนวน" oninput="_treatSel['${sec}'][${i}].qty=this.value" style="width:70px;padding:2px 6px;font-size:12px;border-radius:6px;border:none;background:rgba(255,255,255,.9);color:var(--text);">
-      <span onclick="treatToggle('${sec}',${i},true)" style="cursor:pointer;font-weight:700;padding:0 2px;">×</span>
-    </span>`).join('');
-  const availHtml = shown.map(n => `<button type="button" onclick="treatToggle('${sec}', this.dataset.n)" data-n="${_treatEsc(n)}" style="${chip}background:#fff;color:var(--text);border:1.5px solid var(--border);">${_treatEsc(n)}</button>`).join('');
-  el.innerHTML = (selHtml ? `<div style="margin-bottom:4px;">${selHtml}</div>` : '') +
-    `<div>${availHtml}` +
-    (hidden > 0 ? `<button type="button" onclick="_treatShowAll['${sec}']=true;renderTreatPicker('${sec}')" style="${chip}background:#f0fdf4;color:var(--primary);border:1.5px dashed var(--primary);">ดูทั้งหมด (+${hidden})</button>` : '') +
-    `<button type="button" onclick="treatAddCustom('${sec}')" style="${chip}background:#fff;color:var(--primary);border:1.5px dashed var(--primary);">＋ ชื่ออื่น</button></div>`;
+  let matches = ordered.filter(n => !selNames.has(n) && (q ? n.toLowerCase().indexOf(q) !== -1 : shortSet.has(n)));
+  if(!q && !matches.length) matches = ordered.filter(n => !selNames.has(n));
+  matches = matches.slice(0, q ? 10 : 12);
+  const typed = inp.value.trim();
+  const exact = typed && ordered.some(n => n.toLowerCase() === typed.toLowerCase());
+  let html = matches.map(n => `<div class="autocomplete-item" data-n="${_treatEsc(n)}" onmousedown="event.preventDefault();treatPick('${sec}', this.dataset.n)">
+      <span class="ac-name">${_treatEsc(n)}</span>${_treatPrice(n) ? `<span class="ac-price">${_treatEsc(_treatPrice(n))}</span>` : ''}</div>`).join('');
+  if(typed && !exact) html += `<div class="autocomplete-item" onmousedown="event.preventDefault();treatPickTyped('${sec}')"><span class="ac-name" style="color:var(--primary);">＋ เพิ่ม "${_treatEsc(typed)}"</span></div>`;
+  list.innerHTML = html;
+  list.style.display = html ? 'block' : 'none';
 }
-function treatToggle(sec, nameOrIdx, isRemove){
-  if(isRemove) _treatSel[sec].splice(nameOrIdx, 1);
-  else if(!_treatSel[sec].some(x => x.name === nameOrIdx)) _treatSel[sec].push({ name:nameOrIdx, qty:'' });
-  renderTreatPicker(sec);
+function treatPick(sec, name){
+  if(name && !_treatSel[sec].some(x => x.name === name)) _treatSel[sec].push({ name, qty:'' });
+  renderTreatSelected(sec);
+  const inp = document.getElementById('treatInp_' + sec);
+  if(inp){ inp.value = ''; }
+  const list = document.getElementById('treatList_' + sec);
+  if(list) list.style.display = 'none';
+  // โฟกัสช่องจำนวนของรายการที่เพิ่งเลือก
+  const qtys = document.querySelectorAll('#treatSel_' + sec + ' input');
+  if(qtys.length) qtys[qtys.length - 1].focus();
 }
-function treatAddCustom(sec){
-  const n = (prompt('ชื่อสาร/ยา') || '').trim();
-  if(!n) return;
-  treatToggle(sec, n);
+function treatPickTyped(sec){
+  const inp = document.getElementById('treatInp_' + sec);
+  const typed = inp ? inp.value.trim() : '';
+  if(!typed) return;
+  const hit = _treatPool(sec).ordered.find(n => n.toLowerCase() === typed.toLowerCase());
+  treatPick(sec, hit || typed);
+}
+function treatRemove(sec, i){
+  _treatSel[sec].splice(i, 1);
+  renderTreatSelected(sec);
 }
 function loadTreatmentForDate(){
   const date = document.getElementById('treatDate').value;
   const r = _treatList().find(x => x.date === date) || {};
-  TREAT_SECTIONS.forEach(sec => { _treatSel[sec] = _treatItems(r[sec]); _treatShowAll[sec] = false; renderTreatPicker(sec); });
+  TREAT_SECTIONS.forEach(sec => { _treatSel[sec] = _treatItems(r[sec]); renderTreatPicker(sec); });
   document.getElementById('treatNote').value = r.note || '';
 }
 function editTreatment(date){
