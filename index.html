@@ -755,7 +755,12 @@ function scrollBelowTopbar(el){
     </div>
 
     <div class="card" id="pondDetailCard" style="display:none;">
-      <h2><i class="ti ti-info-circle"></i> รายละเอียดบ่อ <span id="pondDetailTitle"></span><span id="pondDetailDoc" style="margin-left:auto;font-size:13px;font-weight:500;color:#9aa3a0;white-space:nowrap;"></span></h2>
+      <h2 style="flex-wrap:wrap;row-gap:6px;"><i class="ti ti-info-circle"></i> รายละเอียดบ่อ <span id="pondDetailTitle"></span>
+        <button type="button" id="pondTreatBtn" onclick="openTreatmentModal()" style="display:none;margin-left:6px;padding:5px 12px;border-radius:999px;border:1.5px solid var(--primary);background:#f0fdf4;color:var(--primary);font-size:12px;font-weight:700;font-family:inherit;cursor:pointer;white-space:nowrap;">🧪 สาร / แร่ธาตุ / ฆ่าเชื้อ</button>
+        <span style="margin-left:auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+          <span id="pondDetailFeed" style="font-size:13px;font-weight:700;color:var(--primary);white-space:nowrap;"></span>
+          <span id="pondDetailDoc" style="font-size:13px;font-weight:500;color:#9aa3a0;white-space:nowrap;"></span>
+        </span></h2>
       <div class="field">
         <label>ผู้ดูแลบ่อ</label>
         <input type="text" id="pondCaretaker" placeholder="ชื่อผู้ดูแลบ่อ" onchange="savePondCaretaker()">
@@ -1324,6 +1329,27 @@ function scrollBelowTopbar(el){
 </div>
 
 <!-- Modal กราฟอาหารบ่อ -->
+<div id="treatmentModal" class="modal-overlay" style="display:none;" onclick="if(event.target===this)closeTreatmentModal()">
+  <div class="modal-box" style="max-width:560px;">
+    <div class="modal-header">
+      <h3>🧪 สาร / แร่ธาตุ / ฆ่าเชื้อ บ่อ <span id="treatTitle"></span></h3>
+      <button class="btn-icon" onclick="closeTreatmentModal()"><i class="ti ti-x"></i></button>
+    </div>
+    <div class="modal-body">
+      <div class="field"><label>วันที่</label><input type="date" id="treatDate" onchange="loadTreatmentForDate()"></div>
+      <div class="field"><label>🍚 สารผสมอาหาร</label><textarea id="treatFeedMix" rows="2" placeholder="เช่น วิตามินซี 5 ก./กก., โปรไบโอติก"></textarea></div>
+      <div class="field"><label>💎 แร่ธาตุ</label><textarea id="treatMineral" rows="2" placeholder="เช่น แมกนีเซียม 20 กก., แคลเซียม"></textarea></div>
+      <div class="field"><label>🧴 ฆ่าเชื้อ / ปรับน้ำ</label><textarea id="treatDisinfect" rows="2" placeholder="เช่น คลอรีน 10 กก., ไอโอดีน"></textarea></div>
+      <div class="field"><label>📝 หมายเหตุ</label><textarea id="treatNote" rows="2"></textarea></div>
+      <div style="display:flex;gap:8px;margin:6px 0 14px;">
+        <button type="button" class="btn" style="flex:1;" onclick="saveTreatment()">บันทึก</button>
+      </div>
+      <h3 style="font-size:14px;margin:0 0 8px;color:var(--text-secondary);">ประวัติรอบนี้ (แตะเพื่อแก้ไข)</h3>
+      <div id="treatHistory"></div>
+    </div>
+  </div>
+</div>
+
 <div id="feedChartModal" class="modal-overlay" style="display:none;" onclick="if(event.target===this)closeFeedChart()">
   <div class="modal-box">
     <div class="modal-header">
@@ -1681,6 +1707,7 @@ function applyLoaded(loaded){
   STATE.releasePlan = loaded.releasePlan || [];
   STATE.harvestPlan = loaded.harvestPlan || [];
   STATE.feedMixItems = loaded.feedMixItems || [];
+  STATE.pondTreatments = loaded.pondTreatments || {};
   updateStorageWarning(loaded);
 }
 function resetState(){
@@ -1717,7 +1744,7 @@ let _pauseSnapshotUntil = 0;
 
 // ── ป้องกันเครื่องที่เปิดเวอร์ชันเก่าค้างไว้บันทึกทับข้อมูล ──
 // เพิ่มเลขนี้ทุกครั้งที่ deploy — เครื่องที่ใช้เวอร์ชันต่ำกว่า minAppVersion บนคลาวด์จะบันทึกไม่ได้และถูกให้รีเฟรช
-const APP_VERSION = 2026111107;
+const APP_VERSION = 2026121901;
 let _appOutdated = false;
 function checkAppVersion(data){
   if(!data || !(data.minAppVersion > APP_VERSION) || _appOutdated) return;
@@ -1834,6 +1861,7 @@ async function saveState(){
     releasePlan: STATE.releasePlan || [],
     harvestPlan: STATE.harvestPlan || [],
     feedMixItems: STATE.feedMixItems || [],
+    pondTreatments: STATE.pondTreatments || {},
     dataEpoch: (_baseDoc && _baseDoc.dataEpoch) || 0
   };
   if(_appOutdated){ showToast('⚠️ เวอร์ชันเก่า — กำลังรีเฟรช กรุณาทำรายการอีกครั้ง'); setTimeout(forceReloadLatest, 1500); return; }
@@ -3143,6 +3171,7 @@ function renderPondStatusTab(){
 
 // อายุกุ้ง (วันนับจากวันปล่อย) แสดงจางๆ ที่หัวการ์ดรายละเอียดบ่อ — เฉพาะรอบที่กำลังเลี้ยง
 function updatePondDetailDoc(){
+  updatePondDetailFeed();
   const el = document.getElementById('pondDetailDoc');
   if(!el) return;
   const cycle = selectedPondId ? getCurrentCycle(selectedPondId) : null;
@@ -3150,6 +3179,106 @@ function updatePondDetailDoc(){
   if(!cycle || cycle.status === 'closed' || !release){ el.textContent = ''; return; }
   const days = Math.round((new Date(todayStr() + ' 00:00:00') - new Date(release + ' 00:00:00')) / 86400000);
   el.textContent = days >= 0 ? `อายุกุ้ง ${days} วัน` : '';
+}
+
+// อาหารสะสมของรอบปัจจุบัน (กก.) — รวมจากแท็บอาหารประจำวัน ตั้งแต่วันปล่อย
+// ถ้ามีบันทึกสุ่มไซส์ที่กรอกอาหารสะสม (accFeed) ไว้ ใช้ค่านั้นเป็นฐานแล้วบวกที่ให้หลังจากวันนั้น (เหมือนกราฟอาหารบ่อ)
+function cycleAccFeed(pondId, releaseDate){
+  const cycleStart = releaseDate || '';
+  const latest = (STATE.growthRecords||[])
+    .filter(r=>r.pondId===pondId && r.accFeed!=null && r.date>=cycleStart)
+    .sort((a,b)=>a.date<b.date?1:-1)[0];
+  const sumFrom = (after, inclusive) => (STATE.feedRecords||[]).reduce((s,r)=>
+    ((inclusive ? r.date>=after : r.date>after) && r.entries && r.entries[pondId]!==undefined) ? s+(parseFloat(r.entries[pondId])||0) : s, 0);
+  return latest ? (parseFloat(latest.accFeed)||0) + sumFrom(latest.date, false) : sumFrom(cycleStart, true);
+}
+function updatePondDetailFeed(){
+  const el = document.getElementById('pondDetailFeed');
+  const btn = document.getElementById('pondTreatBtn');
+  const cycle = selectedPondId ? getCurrentCycle(selectedPondId) : null;
+  if(btn) btn.style.display = cycle && cycle.cycleId ? '' : 'none';
+  if(!el) return;
+  const release = document.getElementById('activeReleaseDate')?.value || (cycle && cycle.releaseDate);
+  if(!cycle || cycle.status === 'closed' || !release){ el.textContent = ''; return; }
+  const kg = cycleAccFeed(selectedPondId, release);
+  el.textContent = `🍚 อาหารสะสม ${kg.toLocaleString('th-TH', {maximumFractionDigits:1})} กก.`;
+}
+
+/* ── บันทึกสารผสมอาหาร / แร่ธาตุ / ฆ่าเชื้อ รายวัน (เก็บต่อรอบ: STATE.pondTreatments[cycleId]) ── */
+function _treatEsc(t){ return String(t==null?'':t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function _treatCycle(){ return selectedPondId ? getCurrentCycle(selectedPondId) : null; }
+function _treatList(){
+  const c = _treatCycle();
+  return (c && STATE.pondTreatments && STATE.pondTreatments[c.cycleId]) || [];
+}
+function openTreatmentModal(){
+  const c = _treatCycle();
+  if(!c || !c.cycleId){ showToast('บ่อนี้ยังไม่มีรอบการเลี้ยง'); return; }
+  document.getElementById('treatTitle').textContent = selectedPondId;
+  document.getElementById('treatDate').value = todayStr();
+  loadTreatmentForDate();
+  renderTreatmentHistory();
+  document.getElementById('treatmentModal').style.display = 'flex';
+}
+function closeTreatmentModal(){ document.getElementById('treatmentModal').style.display = 'none'; }
+function loadTreatmentForDate(){
+  const date = document.getElementById('treatDate').value;
+  const r = _treatList().find(x => x.date === date) || {};
+  document.getElementById('treatFeedMix').value = r.feedMix || '';
+  document.getElementById('treatMineral').value = r.mineral || '';
+  document.getElementById('treatDisinfect').value = r.disinfect || '';
+  document.getElementById('treatNote').value = r.note || '';
+}
+function editTreatment(date){
+  document.getElementById('treatDate').value = date;
+  loadTreatmentForDate();
+  document.querySelector('#treatmentModal .modal-body').scrollTop = 0;
+}
+function saveTreatment(){
+  const c = _treatCycle();
+  if(!c || !c.cycleId) return;
+  const date = document.getElementById('treatDate').value;
+  if(!date){ showToast('กรุณาเลือกวันที่'); return; }
+  const rec = {
+    date,
+    feedMix: document.getElementById('treatFeedMix').value.trim(),
+    mineral: document.getElementById('treatMineral').value.trim(),
+    disinfect: document.getElementById('treatDisinfect').value.trim(),
+    note: document.getElementById('treatNote').value.trim(),
+    user: STATE.currentUser || null, ts: Date.now()
+  };
+  if(!STATE.pondTreatments) STATE.pondTreatments = {};
+  const list = (STATE.pondTreatments[c.cycleId] || []).filter(x => x.date !== date);
+  if(rec.feedMix || rec.mineral || rec.disinfect || rec.note) list.push(rec);
+  list.sort((a,b) => a.date < b.date ? 1 : -1);
+  STATE.pondTreatments[c.cycleId] = list;
+  logActivity('บันทึกสาร/แร่ธาตุ/ฆ่าเชื้อ', 'บ่อ ' + selectedPondId + ' วันที่ ' + date);
+  saveState();
+  renderTreatmentHistory();
+  showToast('บันทึกแล้ว');
+}
+function deleteTreatment(date){
+  const c = _treatCycle();
+  if(!c || !confirm('ลบรายการวันที่ ' + date + ' ?')) return;
+  STATE.pondTreatments[c.cycleId] = _treatList().filter(x => x.date !== date);
+  logActivity('ลบสาร/แร่ธาตุ/ฆ่าเชื้อ', 'บ่อ ' + selectedPondId + ' วันที่ ' + date);
+  saveState();
+  if(document.getElementById('treatDate').value === date) loadTreatmentForDate();
+  renderTreatmentHistory();
+}
+function renderTreatmentHistory(){
+  const el = document.getElementById('treatHistory');
+  const list = _treatList();
+  if(!list.length){ el.innerHTML = '<div class="empty-state">ยังไม่มีบันทึก</div>'; return; }
+  const line = (icon, label, v) => v ? `<div style="font-size:13px;margin-top:2px;"><span style="color:var(--text-secondary);">${icon} ${label}:</span> ${_treatEsc(v).replace(/\n/g,'<br>')}</div>` : '';
+  el.innerHTML = list.map(r => `
+    <div onclick="editTreatment('${r.date}')" style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;margin-bottom:8px;cursor:pointer;background:#fcfdfc;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <b style="color:var(--primary-dark);">${_treatEsc(r.date)}</b>
+        <button type="button" class="btn-icon" style="font-size:15px;color:#dc2626;" onclick="event.stopPropagation();deleteTreatment('${r.date}')"><i class="ti ti-trash"></i></button>
+      </div>
+      ${line('🍚','สารผสมอาหาร',r.feedMix)}${line('💎','แร่ธาตุ',r.mineral)}${line('🧴','ฆ่าเชื้อ/ปรับน้ำ',r.disinfect)}${line('📝','หมายเหตุ',r.note)}
+    </div>`).join('');
 }
 
 function openPondDetail(pondId){
@@ -8170,7 +8299,7 @@ function buildYearClose(doc, year){
     });
     return Object.keys(r.entries || {}).length > 0;
   });
-  ['pondCosts','pondCosts2','pondCostDetails','pondHarvests'].forEach(key => {
+  ['pondCosts','pondCosts2','pondCostDetails','pondHarvests','pondTreatments'].forEach(key => {
     removedCycles.forEach(c => { if(next[key]) delete next[key][c.cycleId]; });
   });
   next.dataEpoch = Date.now();
