@@ -505,6 +505,24 @@ function scrollBelowTopbar(el){
   .pm-cat-btn{padding:4px 10px;border-radius:20px;border:1.5px solid var(--cc,#64748b);background:transparent;color:var(--cc,#64748b);font-size:11px;font-weight:600;cursor:pointer;transition:all .15s;}
   .pm-cat-btn:hover{background:color-mix(in srgb,var(--cc,#64748b) 12%,transparent);}
   .pm-cat-btn.active{background:var(--cc,#64748b);color:#fff;}
+  /* หัวการ์ดรายละเอียดบ่อ: ชื่อบ่อ + ปุ่มบันทึกสาร แถวบน, ตัวเลขสรุป (อาหารสะสม / อายุ) เป็นป้ายแถวล่าง */
+  .card h2.pd-head{flex-wrap:wrap;row-gap:10px;}
+  .pd-treat-btn{
+    margin-left:auto;padding:6px 12px;border-radius:999px;
+    border:1.5px solid var(--primary);background:#f0fdf4;color:var(--primary);
+    font-size:12px;font-weight:700;font-family:inherit;cursor:pointer;white-space:nowrap;
+  }
+  .pd-stats{flex-basis:100%;display:flex;gap:8px;flex-wrap:wrap;}
+  .pd-stats:not(:has(.pd-pill:not(:empty))){display:none;}
+  .pd-pill{
+    display:inline-flex;align-items:baseline;gap:5px;padding:5px 12px;border-radius:10px;
+    background:#f6f8f7;border:1px solid var(--border);
+    font-size:12px;font-weight:500;color:var(--text-secondary);white-space:nowrap;
+  }
+  .pd-pill:empty{display:none;}
+  .pd-pill b{font-size:15px;font-weight:800;color:var(--primary-dark);}
+  .pd-short{display:none;}
+  @media(max-width:480px){ .pd-long{display:none;} .pd-short{display:inline;} }
   /* autocomplete */
   .autocomplete-wrap{position:relative;}
   .autocomplete-list{
@@ -755,11 +773,11 @@ function scrollBelowTopbar(el){
     </div>
 
     <div class="card" id="pondDetailCard" style="display:none;">
-      <h2 style="flex-wrap:wrap;row-gap:6px;"><i class="ti ti-info-circle"></i> รายละเอียดบ่อ <span id="pondDetailTitle"></span>
-        <button type="button" id="pondTreatBtn" onclick="openTreatmentModal()" style="display:none;margin-left:6px;padding:5px 12px;border-radius:999px;border:1.5px solid var(--primary);background:#f0fdf4;color:var(--primary);font-size:12px;font-weight:700;font-family:inherit;cursor:pointer;white-space:nowrap;">🧪 สาร / แร่ธาตุ / ฆ่าเชื้อ</button>
-        <span style="margin-left:auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-          <span id="pondDetailFeed" style="font-size:13px;font-weight:700;color:var(--primary);white-space:nowrap;"></span>
-          <span id="pondDetailDoc" style="font-size:13px;font-weight:500;color:#9aa3a0;white-space:nowrap;"></span>
+      <h2 class="pd-head"><i class="ti ti-info-circle"></i> <span style="white-space:nowrap;">รายละเอียดบ่อ <span id="pondDetailTitle"></span></span>
+        <button type="button" id="pondTreatBtn" class="pd-treat-btn" onclick="openTreatmentModal()" style="display:none;">🧪 <span class="pd-long">สาร / แร่ธาตุ / ฆ่าเชื้อ</span><span class="pd-short">บันทึกสาร</span></button>
+        <span class="pd-stats">
+          <span id="pondDetailFeed" class="pd-pill"></span>
+          <span id="pondDetailDoc" class="pd-pill"></span>
         </span></h2>
       <div class="field">
         <label>ผู้ดูแลบ่อ</label>
@@ -3178,7 +3196,7 @@ function updatePondDetailDoc(){
   const release = document.getElementById('activeReleaseDate')?.value || (cycle && cycle.releaseDate);
   if(!cycle || cycle.status === 'closed' || !release){ el.textContent = ''; return; }
   const days = Math.round((new Date(todayStr() + ' 00:00:00') - new Date(release + ' 00:00:00')) / 86400000);
-  el.textContent = days >= 0 ? `อายุกุ้ง ${days} วัน` : '';
+  el.innerHTML = days >= 0 ? `อายุกุ้ง <b>${days}</b> วัน` : '';
 }
 
 // อาหารสะสมของรอบปัจจุบัน (กก.) — รวมจากแท็บอาหารประจำวัน ตั้งแต่วันปล่อย
@@ -3201,7 +3219,7 @@ function updatePondDetailFeed(){
   const release = document.getElementById('activeReleaseDate')?.value || (cycle && cycle.releaseDate);
   if(!cycle || cycle.status === 'closed' || !release){ el.textContent = ''; return; }
   const kg = cycleAccFeed(selectedPondId, release);
-  el.textContent = `🍚 อาหารสะสม ${kg.toLocaleString('th-TH', {maximumFractionDigits:1})} กก.`;
+  el.innerHTML = `อาหารสะสม <b>${kg.toLocaleString('th-TH', {maximumFractionDigits:1})}</b> กก.`;
 }
 
 /* ── บันทึกสารผสมอาหาร / แร่ธาตุ / ฆ่าเชื้อ รายวัน (เก็บต่อรอบ: STATE.pondTreatments[cycleId]) ── */
