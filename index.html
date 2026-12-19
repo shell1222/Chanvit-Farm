@@ -1337,9 +1337,9 @@ function scrollBelowTopbar(el){
     </div>
     <div class="modal-body">
       <div class="field"><label>วันที่</label><input type="date" id="treatDate" onchange="loadTreatmentForDate()"></div>
-      <div class="field"><label>🍚 สารผสมอาหาร</label><textarea id="treatFeedMix" rows="2" placeholder="เช่น วิตามินซี 5 ก./กก., โปรไบโอติก"></textarea></div>
-      <div class="field"><label>💎 แร่ธาตุ</label><textarea id="treatMineral" rows="2" placeholder="เช่น แมกนีเซียม 20 กก., แคลเซียม"></textarea></div>
-      <div class="field"><label>🧴 ฆ่าเชื้อ / ปรับน้ำ</label><textarea id="treatDisinfect" rows="2" placeholder="เช่น คลอรีน 10 กก., ไอโอดีน"></textarea></div>
+      <div class="field"><label>🍚 สารผสมอาหาร</label><div id="treatPick_feedMix"></div></div>
+      <div class="field"><label>💎 แร่ธาตุ</label><div id="treatPick_mineral"></div></div>
+      <div class="field"><label>🧴 ฆ่าเชื้อ / ปรับน้ำ</label><div id="treatPick_disinfect"></div></div>
       <div class="field"><label>📝 หมายเหตุ</label><textarea id="treatNote" rows="2"></textarea></div>
       <div style="display:flex;gap:8px;margin:6px 0 14px;">
         <button type="button" class="btn" style="flex:1;" onclick="saveTreatment()">บันทึก</button>
@@ -1744,7 +1744,7 @@ let _pauseSnapshotUntil = 0;
 
 // ── ป้องกันเครื่องที่เปิดเวอร์ชันเก่าค้างไว้บันทึกทับข้อมูล ──
 // เพิ่มเลขนี้ทุกครั้งที่ deploy — เครื่องที่ใช้เวอร์ชันต่ำกว่า minAppVersion บนคลาวด์จะบันทึกไม่ได้และถูกให้รีเฟรช
-const APP_VERSION = 2026121901;
+const APP_VERSION = 2026121902;
 let _appOutdated = false;
 function checkAppVersion(data){
   if(!data || !(data.minAppVersion > APP_VERSION) || _appOutdated) return;
@@ -3221,12 +3221,76 @@ function openTreatmentModal(){
   document.getElementById('treatmentModal').style.display = 'flex';
 }
 function closeTreatmentModal(){ document.getElementById('treatmentModal').style.display = 'none'; }
+// ── ตัวเลือกชื่อแบบแตะเลือก ──
+const TREAT_SECTIONS = ['feedMix','mineral','disinfect'];
+// ชื่อที่น่าจะใช้ในแต่ละหมวด ขึ้นก่อน (ต้องมีอยู่ในฐานข้อมูลสินค้าหรือเคยใช้ถึงจะแสดง)
+const TREAT_PRESETS = {
+  feedMix: ['เลโว่โปร','ไบโอติก','ฟิกเซอร์','นิวทริมิกส์','อิมูวิต','ฟูตามิน','ซาโนไลฟ์','สารคาว','ไฮพาเวอร์'],
+  mineral: ['แมกนีเซียม','แคลเซียม','โพแทสเซียม','โซเดียม','เคแมก','แคปซิแมกส์','ไลก้า','ศิลาทอง','ซีโอไลท์'],
+  disinfect: ['คลอรีน','ไอโอดีนแกลลอน','ไอโอดีนขวดเล็ก','ด่างทับทิม','Potassium Permanganate','เวอร์คอน','ไฮโดรเจน','ฟอร์ส','ซันเทอร์แร็กส์','คอปเปอร์','อ๊อกผง','จุลินทรีย์ไทยยู','ไมโครบอล','มาสเตอร์คลีน','จับตะกอน']
+};
+let _treatSel = { feedMix:[], mineral:[], disinfect:[] };
+let _treatShowAll = { feedMix:false, mineral:false, disinfect:false };
+// รองรับข้อมูลเก่าที่เป็นข้อความ "a, b" และแบบใหม่ [{name, qty}]
+function _treatItems(v){
+  if(Array.isArray(v)) return v.filter(x => x && x.name).map(x => ({ name:String(x.name), qty:x.qty || '' }));
+  return String(v || '').split(/[,\n]/).map(s => s.trim()).filter(Boolean).map(name => ({ name, qty:'' }));
+}
+function _treatItemsText(v){ return _treatItems(v).map(x => x.name + (x.qty ? ' ' + x.qty : '')).join(', '); }
+function _treatAllNames(){
+  const names = [];
+  (STATE.productCatalog || []).forEach(p => { if(p.category === 'chemical' && p.name) names.push(p.name); });
+  (STATE.feedMixItems || []).forEach(p => { if(p.name) names.push(p.name); });
+  return names;
+}
+// ชื่อที่เคยใช้ในหมวดนี้ (ทุกบ่อ ทุกรอบ) เรียงตามจำนวนครั้ง
+function _treatUsedNames(sec){
+  const cnt = {};
+  Object.values(STATE.pondTreatments || {}).forEach(list => (list || []).forEach(r =>
+    _treatItems(r[sec]).forEach(x => { cnt[x.name] = (cnt[x.name] || 0) + 1; })));
+  return Object.keys(cnt).sort((a,b) => cnt[b] - cnt[a]);
+}
+function renderTreatPicker(sec){
+  const el = document.getElementById('treatPick_' + sec);
+  if(!el) return;
+  const all = _treatAllNames();
+  const allSet = new Set(all);
+  const used = _treatUsedNames(sec);
+  const preset = (sec === 'feedMix' ? (STATE.feedMixItems || []).map(p => p.name) : []).concat(TREAT_PRESETS[sec].filter(n => allSet.has(n)));
+  const seen = new Set(), ordered = [];
+  [...used, ...preset, ...all].forEach(n => { if(n && !seen.has(n)){ seen.add(n); ordered.push(n); } });
+  const shortSet = new Set([...used, ...preset]);
+  const selNames = new Set(_treatSel[sec].map(x => x.name));
+  const avail = ordered.filter(n => !selNames.has(n));
+  const shown = _treatShowAll[sec] ? avail : avail.filter(n => shortSet.has(n));
+  const hidden = avail.length - shown.length;
+  const chip = 'display:inline-flex;align-items:center;gap:4px;padding:6px 11px;margin:0 6px 6px 0;border-radius:999px;font-size:13px;font-family:inherit;cursor:pointer;';
+  const selHtml = _treatSel[sec].map((x, i) => `
+    <span style="${chip}background:var(--primary);color:#fff;border:1.5px solid var(--primary);cursor:default;">
+      ✓ ${_treatEsc(x.name)}
+      <input type="text" value="${_treatEsc(x.qty)}" placeholder="จำนวน" oninput="_treatSel['${sec}'][${i}].qty=this.value" style="width:70px;padding:2px 6px;font-size:12px;border-radius:6px;border:none;background:rgba(255,255,255,.9);color:var(--text);">
+      <span onclick="treatToggle('${sec}',${i},true)" style="cursor:pointer;font-weight:700;padding:0 2px;">×</span>
+    </span>`).join('');
+  const availHtml = shown.map(n => `<button type="button" onclick="treatToggle('${sec}', this.dataset.n)" data-n="${_treatEsc(n)}" style="${chip}background:#fff;color:var(--text);border:1.5px solid var(--border);">${_treatEsc(n)}</button>`).join('');
+  el.innerHTML = (selHtml ? `<div style="margin-bottom:4px;">${selHtml}</div>` : '') +
+    `<div>${availHtml}` +
+    (hidden > 0 ? `<button type="button" onclick="_treatShowAll['${sec}']=true;renderTreatPicker('${sec}')" style="${chip}background:#f0fdf4;color:var(--primary);border:1.5px dashed var(--primary);">ดูทั้งหมด (+${hidden})</button>` : '') +
+    `<button type="button" onclick="treatAddCustom('${sec}')" style="${chip}background:#fff;color:var(--primary);border:1.5px dashed var(--primary);">＋ ชื่ออื่น</button></div>`;
+}
+function treatToggle(sec, nameOrIdx, isRemove){
+  if(isRemove) _treatSel[sec].splice(nameOrIdx, 1);
+  else if(!_treatSel[sec].some(x => x.name === nameOrIdx)) _treatSel[sec].push({ name:nameOrIdx, qty:'' });
+  renderTreatPicker(sec);
+}
+function treatAddCustom(sec){
+  const n = (prompt('ชื่อสาร/ยา') || '').trim();
+  if(!n) return;
+  treatToggle(sec, n);
+}
 function loadTreatmentForDate(){
   const date = document.getElementById('treatDate').value;
   const r = _treatList().find(x => x.date === date) || {};
-  document.getElementById('treatFeedMix').value = r.feedMix || '';
-  document.getElementById('treatMineral').value = r.mineral || '';
-  document.getElementById('treatDisinfect').value = r.disinfect || '';
+  TREAT_SECTIONS.forEach(sec => { _treatSel[sec] = _treatItems(r[sec]); _treatShowAll[sec] = false; renderTreatPicker(sec); });
   document.getElementById('treatNote').value = r.note || '';
 }
 function editTreatment(date){
@@ -3241,15 +3305,15 @@ function saveTreatment(){
   if(!date){ showToast('กรุณาเลือกวันที่'); return; }
   const rec = {
     date,
-    feedMix: document.getElementById('treatFeedMix').value.trim(),
-    mineral: document.getElementById('treatMineral').value.trim(),
-    disinfect: document.getElementById('treatDisinfect').value.trim(),
+    feedMix: _treatSel.feedMix.map(x => ({ name:x.name, qty:String(x.qty||'').trim() })),
+    mineral: _treatSel.mineral.map(x => ({ name:x.name, qty:String(x.qty||'').trim() })),
+    disinfect: _treatSel.disinfect.map(x => ({ name:x.name, qty:String(x.qty||'').trim() })),
     note: document.getElementById('treatNote').value.trim(),
     user: STATE.currentUser || null, ts: Date.now()
   };
   if(!STATE.pondTreatments) STATE.pondTreatments = {};
   const list = (STATE.pondTreatments[c.cycleId] || []).filter(x => x.date !== date);
-  if(rec.feedMix || rec.mineral || rec.disinfect || rec.note) list.push(rec);
+  if(rec.feedMix.length || rec.mineral.length || rec.disinfect.length || rec.note) list.push(rec);
   list.sort((a,b) => a.date < b.date ? 1 : -1);
   STATE.pondTreatments[c.cycleId] = list;
   logActivity('บันทึกสาร/แร่ธาตุ/ฆ่าเชื้อ', 'บ่อ ' + selectedPondId + ' วันที่ ' + date);
@@ -3277,7 +3341,7 @@ function renderTreatmentHistory(){
         <b style="color:var(--primary-dark);">${_treatEsc(r.date)}</b>
         <button type="button" class="btn-icon" style="font-size:15px;color:#dc2626;" onclick="event.stopPropagation();deleteTreatment('${r.date}')"><i class="ti ti-trash"></i></button>
       </div>
-      ${line('🍚','สารผสมอาหาร',r.feedMix)}${line('💎','แร่ธาตุ',r.mineral)}${line('🧴','ฆ่าเชื้อ/ปรับน้ำ',r.disinfect)}${line('📝','หมายเหตุ',r.note)}
+      ${line('🍚','สารผสมอาหาร',_treatItemsText(r.feedMix))}${line('💎','แร่ธาตุ',_treatItemsText(r.mineral))}${line('🧴','ฆ่าเชื้อ/ปรับน้ำ',_treatItemsText(r.disinfect))}${line('📝','หมายเหตุ',r.note)}
     </div>`).join('');
 }
 
