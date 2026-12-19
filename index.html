@@ -3257,7 +3257,13 @@ function _treatItems(v){
   if(Array.isArray(v)) return v.filter(x => x && x.name).map(x => ({ name:String(x.name), qty:x.qty || '' }));
   return String(v || '').split(/[,\n]/).map(s => s.trim()).filter(Boolean).map(name => ({ name, qty:'' }));
 }
-function _treatItemsText(v){ return _treatItems(v).map(x => x.name + (x.qty ? ' ' + x.qty : '')).join(', '); }
+// หน่วยของช่องจำนวนแต่ละหมวด (สารผสมอาหาร = กรัมต่ออาหาร 1 กก.)
+const TREAT_UNITS = { feedMix:'กรัม/กก.' };
+function _treatItemsText(v, sec){
+  const unit = TREAT_UNITS[sec];
+  // ต่อหน่วยเฉพาะค่าที่เป็นตัวเลขล้วน (ข้อมูลเก่าที่พิมพ์หน่วยมาเองแล้วไม่ต่อซ้ำ)
+  return _treatItems(v).map(x => x.name + (x.qty ? ' ' + x.qty + (unit && /^\d+(\.\d+)?$/.test(String(x.qty).trim()) ? ' ' + unit : '') : '')).join(', ');
+}
 function _treatAllNames(){
   const names = [];
   (STATE.productCatalog || []).forEach(p => { if(p.category === 'chemical' && p.name) names.push(p.name); });
@@ -3305,7 +3311,10 @@ function renderTreatSelected(sec){
   el.innerHTML = _treatSel[sec].map((x, i) => `
     <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;margin-bottom:6px;border:1.5px solid var(--primary);border-radius:10px;background:#f0fdf4;">
       <span style="flex:1;font-weight:600;font-size:13px;color:var(--primary-dark);">${_treatEsc(x.name)}</span>
-      <input type="text" value="${_treatEsc(x.qty)}" placeholder="จำนวน (ไม่บังคับ)" oninput="_treatSel['${sec}'][${i}].qty=this.value" style="width:130px;padding:5px 8px;font-size:12px;">
+      ${TREAT_UNITS[sec]
+        ? `<input type="number" inputmode="decimal" min="0" step="any" value="${_treatEsc(x.qty)}" placeholder="จำนวน" oninput="_treatSel['${sec}'][${i}].qty=this.value" style="width:80px;padding:5px 8px;font-size:13px;text-align:right;">
+           <span style="font-size:12px;color:var(--text-secondary);white-space:nowrap;">${TREAT_UNITS[sec]}</span>`
+        : `<input type="text" value="${_treatEsc(x.qty)}" placeholder="จำนวน (ไม่บังคับ)" oninput="_treatSel['${sec}'][${i}].qty=this.value" style="width:130px;padding:5px 8px;font-size:12px;">`}
       <button type="button" class="btn-icon" style="font-size:15px;color:#dc2626;" onclick="treatRemove('${sec}',${i})"><i class="ti ti-x"></i></button>
     </div>`).join('');
 }
@@ -3412,7 +3421,7 @@ function renderTreatmentHistory(){
         <b style="color:var(--primary-dark);">${_treatEsc(r.date)}</b>
         <button type="button" class="btn-icon" style="font-size:15px;color:#dc2626;" onclick="event.stopPropagation();deleteTreatment('${r.date}')"><i class="ti ti-trash"></i></button>
       </div>
-      ${line('🍚','สารผสมอาหาร',_treatItemsText(r.feedMix))}${line('💎','แร่ธาตุ',_treatItemsText(r.mineral))}${line('🧴','ฆ่าเชื้อ/ปรับน้ำ',_treatItemsText(r.disinfect))}${line('🔽','ถ่ายน้ำ',r.waterOut != null ? r.waterOut + ' ซม.' : '')}${line('🔼','เข้าน้ำ',r.waterIn != null ? r.waterIn + ' ซม.' : '')}${line('📝','หมายเหตุ',r.note)}
+      ${line('🍚','สารผสมอาหาร',_treatItemsText(r.feedMix,'feedMix'))}${line('💎','แร่ธาตุ',_treatItemsText(r.mineral,'mineral'))}${line('🧴','ฆ่าเชื้อ/ปรับน้ำ',_treatItemsText(r.disinfect,'disinfect'))}${line('🔽','ถ่ายน้ำ',r.waterOut != null ? r.waterOut + ' ซม.' : '')}${line('🔼','เข้าน้ำ',r.waterIn != null ? r.waterIn + ' ซม.' : '')}${line('📝','หมายเหตุ',r.note)}
     </div>`).join('');
 }
 
