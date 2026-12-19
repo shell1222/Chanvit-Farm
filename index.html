@@ -3278,11 +3278,23 @@ function _treatItemsText(v, sec){
   // ต่อหน่วยเฉพาะค่าที่เป็นตัวเลขล้วน (ข้อมูลเก่าที่พิมพ์หน่วยมาเองแล้วไม่ต่อซ้ำ)
   return _treatItems(v).map(x => x.name + (x.qty ? ' ' + x.qty + (unit && /^\d+(\.\d+)?$/.test(String(x.qty).trim()) ? ' ' + unit : '') : '')).join(', ');
 }
+// หมวดสินค้าในฐานข้อมูลที่เป็นสาร/แร่ธาตุ/ยา (ไม่รวมอาหารกุ้งและอุปกรณ์)
+const TREAT_PRODUCT_CATS = ['chemical','water_cond','chemical_dis','microbe','supplement','other'];
+// หมวดสินค้าที่ตรงกับแต่ละช่อง — ขึ้นในรายการแตะเลือกก่อน
+const TREAT_SEC_CATS = {
+  feedMix: ['supplement','microbe'],
+  mineral: ['water_cond','chemical'],
+  disinfect: ['chemical_dis','water_cond','microbe']
+};
 function _treatAllNames(){
   const names = [];
-  (STATE.productCatalog || []).forEach(p => { if(p.category === 'chemical' && p.name) names.push(p.name); });
+  (STATE.productCatalog || []).forEach(p => { if(p.name && TREAT_PRODUCT_CATS.includes(p.category || 'other')) names.push(p.name); });
   (STATE.feedMixItems || []).forEach(p => { if(p.name) names.push(p.name); });
   return names;
+}
+function _treatSecCatNames(sec){
+  const cats = TREAT_SEC_CATS[sec] || [];
+  return (STATE.productCatalog || []).filter(p => p.name && cats.includes(p.category)).map(p => p.name);
 }
 // ชื่อที่เคยใช้ในหมวดนี้ (ทุกบ่อ ทุกรอบ) เรียงตามจำนวนครั้ง
 function _treatUsedNames(sec){
@@ -3297,9 +3309,10 @@ function _treatPool(sec){
   const allSet = new Set(all);
   const used = _treatUsedNames(sec);
   const preset = (sec === 'feedMix' ? (STATE.feedMixItems || []).map(p => p.name) : []).concat(TREAT_PRESETS[sec].filter(n => allSet.has(n)));
+  const secCat = _treatSecCatNames(sec);
   const seen = new Set(), ordered = [];
-  [...used, ...preset, ...all].forEach(n => { if(n && !seen.has(n)){ seen.add(n); ordered.push(n); } });
-  return { ordered, shortSet: new Set([...used, ...preset]) };
+  [...used, ...preset, ...secCat, ...all].forEach(n => { if(n && !seen.has(n)){ seen.add(n); ordered.push(n); } });
+  return { ordered, shortSet: new Set([...used, ...preset, ...secCat]) };
 }
 function _treatPrice(name){
   const p = (STATE.productCatalog || []).find(x => x.name === name);
