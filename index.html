@@ -1766,7 +1766,13 @@ function reRenderActiveTab(){
   if(tab==='feed') renderFeedTab();
   else if(tab==='water') renderWaterTab();
   else if(tab==='growth') renderGrowthTab();
-  else if(tab==='status') renderPondStatusTab();
+  else if(tab==='status'){
+    // ซิงก์ข้อมูลระหว่างเปิดดูบ่ออยู่: วาดผังบ่อใหม่อย่างเดียว ไม่ปิดการ์ดรายละเอียดบ่อ
+    // (ไม่งั้นหลังบันทึกทุกครั้งหน้าจะเด้งกลับไปผังบ่อ และฟอร์มที่กำลังกรอกหลุด)
+    const card = document.getElementById('pondDetailCard');
+    if(selectedPondId && card && card.style.display !== 'none'){ renderPondMap(); updatePondDetailDoc(); }
+    else renderPondStatusTab();
+  }
   else if(tab==='ponds') renderPondsTab();
   else if(tab==='cost') renderCostTab();
   else if(tab==='withdraw') renderWithdrawTab();
