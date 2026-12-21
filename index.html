@@ -7995,7 +7995,9 @@ async function exportSummaryExcel(){
   // ── Helper: apply style ──
   const DG='0F6E56',LG='D1FAE5',PG='F0FDF4',MG='065F46',RD='DC2626',YL='FFFBEB',AM='92400E';
   const ST=(cell,{bold,size,color,bg,align,wrap,fmt,border,italic}={})=>{
-    cell.font={name:'TH SarabunPSK',size:size||11,bold:!!bold,italic:!!italic,
+    // Leelawadee UI ships with Windows; TH SarabunPSK often isn't installed, and Excel then mixes
+    // substitute fonts (Thai large, Latin tiny). Sizes below are in the old Sarabun scale, ×0.9.
+    cell.font={name:'Leelawadee UI',size:Math.round((size||11)*0.9),bold:!!bold,italic:!!italic,
       color:{argb:'FF'+(color||'111827')}};
     if(bg) cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+bg}};
     cell.alignment={horizontal:align||'left',vertical:'middle',wrapText:!!wrap};
@@ -8011,7 +8013,8 @@ async function exportSummaryExcel(){
   //  SHEET 1: สรุปภาพรวม
   // ═══════════════════════════════════════════════════════════
   const ws0=wb.addWorksheet('สรุปภาพรวม');
-  ws0.pageSetup={paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1};
+  ws0.pageSetup={paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,horizontalCentered:true,
+    margins:{left:0.4,right:0.4,top:0.5,bottom:0.5,header:0.2,footer:0.2}};
   const NC=23;
   // Title
   ws0.mergeCells(1,1,1,NC);
@@ -8032,10 +8035,10 @@ async function exportSummaryExcel(){
   const netP=totalRvAll-totalCtAll;
   const sp=Math.floor(NC/4);
   [
-    {l:'🐟 บ่อที่ปิดแล้ว',v:entries.length+' บ่อ',c:'064E3B'},
-    {l:'⚖️ ผลผลิตรวม',v:totalHvAll.toLocaleString('th-TH')+' กก.',c:'1E3A5F'},
-    {l:'💰 รายได้รวม',v:totalRvAll.toLocaleString('th-TH')+' ฿',c:MG},
-    {l:'📈 กำไรสุทธิ',v:(netP>=0?'+':'')+Math.abs(netP).toLocaleString('th-TH')+' ฿',c:netP>=0?DG:RD},
+    {l:'บ่อที่ปิดแล้ว',v:entries.length+' บ่อ',c:'064E3B'},
+    {l:'ผลผลิตรวม',v:totalHvAll.toLocaleString('th-TH',{maximumFractionDigits:1})+' กก.',c:'1E3A5F'},
+    {l:'รายได้รวม',v:totalRvAll.toLocaleString('th-TH')+' ฿',c:MG},
+    {l:netP>=0?'กำไรสุทธิ':'ขาดทุนสุทธิ',v:(netP>=0?'+':'-')+Math.abs(netP).toLocaleString('th-TH')+' ฿',c:netP>=0?DG:RD},
   ].forEach((k,i)=>{
     const c1=i*sp+1,c2=i===3?NC:c1+sp-1;
     ws0.mergeCells(4,c1,4,c2); ws0.mergeCells(5,c1,5,c2);
@@ -8060,7 +8063,7 @@ async function exportSummaryExcel(){
   entries.forEach((e,idx)=>{
     const row=ODST+idx,s=e.s,p=e.pond,bg=idx%2===0?'FFFFFF':PG;
     ws0.getRow(row).height=20;
-    const profit=e.totalRev-e.totalCost;
+    const profit=(e.totalRev||e.totalCost)?e.totalRev-e.totalCost:null;
     const rd=[
       {v:idx+1,a:'center'},{v:'บ่อ '+p.id+e.cycleLabel,a:'center',bo:true,co:DG},
       {v:n(p.area),a:'center',f:'0.0'},
@@ -8077,7 +8080,7 @@ async function exportSummaryExcel(){
       {v:n(s.total),a:'right',f:'#,##0.0'},{v:n(s.yield),a:'right',f:'#,##0'},
       {v:n(s.fcr),a:'center',f:'0.000'},
       {v:e.totalCost||null,a:'right',f:'#,##0'},
-      {v:profit,a:'right',f:'#,##0',bo:true,co:profit>=0?DG:RD},
+      {v:profit,a:'right',f:'#,##0',bo:true,co:(profit||0)>=0?DG:RD},
       {v:p.caretaker||'-',a:'center'},
     ];
     rd.forEach((d,ci)=>{const cell=ws0.getCell(row,ci+1);cell.value=d.v;ST(cell,{bg,align:d.a,fmt:d.f,bold:d.bo,color:d.co,border:'thin'});});
@@ -8090,17 +8093,17 @@ async function exportSummaryExcel(){
   ST(ws0.getCell(oTR,1),{bold:true,size:12,color:'FFFFFF',bg:DG,align:'center',border:'thick'});
   const sumF=f=>entries.reduce((s,e)=>s+(n(e.s[f])||0),0);
   [null,null,null,null,null,null,null,
-    sumF('population'),sumF('partial1'),null,entries.reduce((s,e)=>s+(n(e.p1h.revenue)||0),0)||null,
-    sumF('partial2'),null,entries.reduce((s,e)=>s+(n(e.p2h.revenue)||0),0)||null,
+    sumF('population')||null,sumF('partial1')||null,null,entries.reduce((s,e)=>s+(n(e.p1h.revenue)||0),0)||null,
+    sumF('partial2')||null,null,entries.reduce((s,e)=>s+(n(e.p2h.revenue)||0),0)||null,
     null,null,entries.reduce((s,e)=>s+(n(e.clh.revenue)||0),0)||null,
     totalHvAll||null,null,null,totalCtAll||null,netP,null,
   ].forEach((v,ci)=>{
     if(ci<7)return;
     const cell=ws0.getCell(oTR,ci+1);cell.value=v;
     const ip=ci===21;
-    ST(cell,{bold:true,size:11,bg:ip?(netP>=0?LG:'FEE2E2'):LG,color:ip?(netP>=0?DG:RD):MG,align:'right',fmt:'#,##0',border:'thick'});
+    ST(cell,{bold:true,size:11,bg:ip?(netP>=0?LG:'FEE2E2'):LG,color:ip?(netP>=0?DG:RD):MG,align:'right',fmt:ci===17?'#,##0.0':'#,##0',border:'thick'});
   });
-  ws0.views=[{state:'frozen',xSplit:2,ySplit:OHR}];
+  ws0.views=[{state:'frozen',xSplit:2,ySplit:OHR,showGridLines:false}];
   ws0.autoFilter={from:{row:OHR,column:1},to:{row:OHR,column:NC}};
 
   // ═══════════════════════════════════════════════════════════
@@ -8116,13 +8119,14 @@ async function exportSummaryExcel(){
       &&(!s.releaseDate||r.date>=s.releaseDate)&&(!s.closeDate||r.date<=s.closeDate)
     ).sort((a,b)=>a.date<b.date?-1:1);
     const profit=totalRev-totalCost;
-    const cpkg=totalCost>0&&n(s.total)>0?Math.round(totalCost/(n(s.total)||1)):null;
+    const cpkg=totalCost>0&&n(s.total)>0?totalCost/n(s.total):null;
 
     // Sheet names are capped at 31 chars and must be unique — append a short cycle suffix
     // (e.g. " รอบ2") only when this pond has more than one closed cycle this year.
     const wsName=('บ่อ '+pid+(cycleIndex>1?' รอบ'+cycleIndex:'')).slice(0,31);
     const ws=wb.addWorksheet(wsName);
-    ws.pageSetup={paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0};
+    ws.pageSetup={paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,horizontalCentered:true,
+      margins:{left:0.3,right:0.3,top:0.4,bottom:0.4,header:0.2,footer:0.2}};
 
     // Blocks left → right: ข้อมูลบ่อ + สัดส่วนต้นทุน (A-F) | การสุ่มกุ้ง (H-M) | สรุปต้นทุน & รายได้ (O-Q) | เคมีภัณฑ์ & อาหาร (S-W)
     const B1=1,B2=8,B3=15,B4=19,LASTC=23;
@@ -8134,7 +8138,7 @@ async function exportSummaryExcel(){
       ST(ws.getCell(row,c1),{bold:true,size:11,color:'FFFFFF',bg:bg||DG,align:'center',border:'thick'});
     };
     const colHeads=(row,c,labels)=>labels.forEach((l,i)=>{const cell=ws.getCell(row,c+i);cell.value=l;
-      ST(cell,{bold:true,size:10,wrap:true,color:'FFFFFF',bg:'19A37E',align:'center',border:'thin'});});
+      ST(cell,{bold:true,size:11,wrap:true,color:'FFFFFF',bg:'19A37E',align:'center',border:'thin'});});
 
     // ── HEADER (rows 1-2) ──
     ws.mergeCells(1,1,1,LASTC);
@@ -8185,9 +8189,9 @@ async function exportSummaryExcel(){
       ws.getRow(AR).height=18;
       ws.mergeCells(AR,B1,AR,B1+2);
       ws.getCell(AR,B1).value=row[0];
-      ST(ws.getCell(AR,B1),{bg:i%2===0?'F8FFFE':PG,size:10,border:'thin'});
+      ST(ws.getCell(AR,B1),{bg:i%2===0?'F8FFFE':PG,border:'thin'});
       ws.mergeCells(AR,B1+3,AR,B1+5);
-      ws.getCell(AR,B1+3).value=row[1];
+      ws.getCell(AR,B1+3).value=(row[1]==null||row[1]===''||(typeof row[1]==='number'&&isNaN(row[1])))?'-':row[1];
       ST(ws.getCell(AR,B1+3),{bg:i%2===0?'F8FFFE':PG,bold:true,color:MG,align:'center',fmt:row[2]||'',border:'thin'});
       AR++;
     });
@@ -8206,10 +8210,9 @@ async function exportSummaryExcel(){
         const bg=itemBG(i);
         ws.mergeCells(AR,B1,AR,B1+2); ws.mergeCells(AR,B1+3,AR,B1+4);
         const c1=ws.getCell(AR,B1),c2=ws.getCell(AR,B1+3),c3=ws.getCell(AR,B1+5);
-        ST(c1,{size:10,bg,border:'thin'});
-        c1.value={richText:[{text:'■ ',font:{name:'TH SarabunPSK',size:12,color:{argb:'FF'+r[3]}}},{text:r[0],font:{name:'TH SarabunPSK',size:11}}]};
-        c2.value=r[1]; ST(c2,{size:10,bg,align:'right',fmt:'#,##0.00',border:'thin'});
-        c3.value=r[2]; ST(c3,{bold:true,size:10,color:r[3],bg,align:'right',fmt:'0%',border:'thin'});
+        c1.value=r[0]; ST(c1,{bg,border:'thin'});
+        c2.value=r[1]; ST(c2,{bg,align:'right',fmt:'#,##0.00',border:'thin'});
+        c3.value=r[2]; ST(c3,{bg,align:'right',fmt:'0%',border:'thin'});
         AR++;
       });
       ws.mergeCells(AR,B1,AR,B1+2); ws.mergeCells(AR,B1+3,AR,B1+4);
@@ -8223,7 +8226,7 @@ async function exportSummaryExcel(){
     } else {
       ws.mergeCells(AR,B1,AR,B1+5);
       ws.getCell(AR,B1).value='ยังไม่มีข้อมูลต้นทุน';
-      ST(ws.getCell(AR,B1),{italic:true,size:10,color:'6B7280',align:'center',border:'thin'});
+      ST(ws.getCell(AR,B1),{italic:true,color:'6B7280',align:'center',border:'thin'});
       AR++;
     }
 
@@ -8244,13 +8247,13 @@ async function exportSummaryExcel(){
     if(!grecs.length){
       ws.mergeCells(BR,B2,BR,B2+5);
       ws.getCell(BR,B2).value='ไม่มีข้อมูลการสุ่มไซส์ในรอบนี้';
-      ST(ws.getCell(BR,B2),{italic:true,size:10,color:'6B7280',align:'center',border:'thin'});
+      ST(ws.getCell(BR,B2),{italic:true,color:'6B7280',align:'center',border:'thin'});
       BR++;
     }
     if(avgPDG!=null){
       ws.mergeCells(BR,B2,BR,B2+3);
       ws.getCell(BR,B2).value='PDG เฉลี่ย';
-      ST(ws.getCell(BR,B2),{bold:true,italic:true,size:10,color:MG,bg:LG,align:'right',border:'thin'});
+      ST(ws.getCell(BR,B2),{bold:true,color:MG,bg:LG,align:'right',border:'thin'});
       ws.getCell(BR,B2+4).value=+avgPDG.toFixed(3);
       ST(ws.getCell(BR,B2+4),{bold:true,color:MG,bg:LG,align:'center',fmt:'0.000',border:'thin'});
       ST(ws.getCell(BR,B2+5),{bg:LG,border:'thin'});
@@ -8265,11 +8268,11 @@ async function exportSummaryExcel(){
       fuel:'ค่าน้ำมัน',pipePa:'ค่าท่อ',partial:'ค่าพาเชี่ยล',mudPump:'ค่าฉีดเลน',
     };
     const costRow=(label,amt,bg)=>{
-      const pKg=n(s.total)>0?Math.round(amt/(n(s.total)||1)):null;
+      const pKg=n(s.total)>0?amt/n(s.total):null;
       ws.getRow(RR).height=Math.max(ws.getRow(RR).height||0,18);
       ws.getCell(RR,B3).value=label;        ST(ws.getCell(RR,B3),{bg,border:'thin'});
       ws.getCell(RR,B3+1).value=amt;        ST(ws.getCell(RR,B3+1),{bg,align:'right',fmt:'#,##0',border:'thin'});
-      ws.getCell(RR,B3+2).value=pKg;        ST(ws.getCell(RR,B3+2),{bg,align:'right',fmt:'#,##0',border:'thin'});
+      ws.getCell(RR,B3+2).value=pKg;        ST(ws.getCell(RR,B3+2),{bg,align:'right',fmt:'#,##0.00',border:'thin'});
       RR++;
     };
     COST_ITEMS.forEach((it,i)=>{
@@ -8285,7 +8288,7 @@ async function exportSummaryExcel(){
     ws.getCell(RR,B3+1).value=totalCost||null;
     ST(ws.getCell(RR,B3+1),{bold:true,color:'FFFFFF',bg:DG,align:'right',fmt:'#,##0',border:'thick'});
     ws.getCell(RR,B3+2).value=cpkg;
-    ST(ws.getCell(RR,B3+2),{bold:true,color:'FFFFFF',bg:DG,align:'right',fmt:'#,##0',border:'thick'});
+    ST(ws.getCell(RR,B3+2),{bold:true,color:'FFFFFF',bg:DG,align:'right',fmt:'#,##0.00',border:'thick'});
     RR+=2; // gap
 
     const harvestSection=(label,kg,size,pricePerKg,revenue,pipe)=>{
@@ -8304,11 +8307,11 @@ async function exportSummaryExcel(){
         const isPrice=r[0]==='ราคา';
         ws.getRow(RR).height=Math.max(ws.getRow(RR).height||0,18);
         ws.getCell(RR,B3).value=r[0];
-        ST(ws.getCell(RR,B3),{bg:itemBG(i),size:10,border:'thin'});
+        ST(ws.getCell(RR,B3),{bg:itemBG(i),border:'thin'});
         ws.getCell(RR,B3+1).value=r[1];
         ST(ws.getCell(RR,B3+1),{bg:itemBG(i),bold:isPrice,color:isPrice?MG:'111827',align:'right',fmt:r[2],border:'thin'});
         ws.getCell(RR,B3+2).value=r[3];
-        ST(ws.getCell(RR,B3+2),{bg:itemBG(i),size:10,color:'6B7280',border:'thin'});
+        ST(ws.getCell(RR,B3+2),{bg:itemBG(i),border:'thin'});
         RR++;
       });
     };
@@ -8320,17 +8323,17 @@ async function exportSummaryExcel(){
     secHead(RR,B3,B3+2,'สรุปกำไร');
     RR++;
     [
-      ['รายได้รวม (บาท)',totalRev,'#,##0',false],
-      ['ต้นทุน (บาท)',totalCost,'#,##0',false],
-      ['กำไร / ขาดทุน (บาท)',profit,'#,##0',true],
-      ['ต้นทุน/กก. (฿/กก.)',cpkg,'#,##0',false],
+      ['รายได้รวม (บาท)',totalRev||null,'#,##0',false],
+      ['ต้นทุน (บาท)',totalCost||null,'#,##0',false],
+      ['กำไร / ขาดทุน (บาท)',(totalRev||totalCost)?profit:null,'#,##0',true],
+      ['ต้นทุน/กก. (฿/กก.)',cpkg,'#,##0.00',false],
     ].forEach((r,i)=>{
       ws.getRow(RR).height=Math.max(ws.getRow(RR).height||0,20);
       ws.getCell(RR,B3).value=r[0];
-      ST(ws.getCell(RR,B3),{bg:i===2?(profit>=0?LG:'FEE2E2'):PG,bold:r[3],size:i===2?12:11,border:'thick'});
+      ST(ws.getCell(RR,B3),{bg:i===2?(profit>=0?LG:'FEE2E2'):PG,bold:r[3],border:'thick'});
       ws.mergeCells(RR,B3+1,RR,B3+2);
       ws.getCell(RR,B3+1).value=r[1];
-      ST(ws.getCell(RR,B3+1),{bold:true,size:i===2?14:12,
+      ST(ws.getCell(RR,B3+1),{bold:true,
         color:r[3]?(profit>=0?DG:RD):MG,
         bg:i===2?(profit>=0?LG:'FEE2E2'):PG,
         align:'right',fmt:r[2],border:'thick'});
@@ -8361,9 +8364,9 @@ async function exportSummaryExcel(){
     secHead(LR,B4,B4+4,'อาหาร');
     LR++;
     itemRows(feeds);
-    if(feeds.length) subtotal('รวมอาหาร',costs2.feed||feeds.reduce((a,it)=>a+(n(it.total)||0),0),AM,YL);
+    if(feeds.length) subtotal('รวมอาหาร',costs2.feed||feeds.reduce((a,it)=>a+(n(it.total)||0),0),MG,LG);
 
-    ws.views=[{state:'frozen',xSplit:0,ySplit:4}];
+    ws.views=[{state:'frozen',xSplit:0,ySplit:4,showGridLines:false}];
   });
 
   // ── Download ──
