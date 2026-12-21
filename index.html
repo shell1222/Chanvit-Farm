@@ -7936,51 +7936,6 @@ function costPieItems(cid){
   return Object.entries(tot).sort((a,b)=>b[1]-a[1])
     .map(([k,val])=>({key:k,label:COST_CAT_LABELS[k]||k,val,color:COST_CAT_COLORS[k]||'#94a3b8'}));
 }
-// Horizontal bar chart of cost per kg (labels: "50.64 · 38%"), drawn off-screen at 2× with Chart.js.
-// Returns {url,w,h} in canvas pixels, or null.
-function costBarImage(items, totalKg){
-  if(!window.Chart||!items.length) return null;
-  const grand=items.reduce((a,b)=>a+b.val,0);
-  const vals=items.map(i=>totalKg>0?i.val/totalKg:i.val);
-  const W=620, H=items.length*52+70;
-  const cv=document.createElement('canvas');
-  cv.width=W; cv.height=H;
-  cv.style.cssText=`position:fixed;left:-10000px;top:0;width:${W}px;height:${H}px;`;
-  document.body.appendChild(cv);
-  const FONT='Tahoma, "Leelawadee UI", sans-serif';
-  let out=null;
-  try{
-    const ch=new Chart(cv.getContext('2d'),{
-      type:'bar',
-      data:{labels:items.map(i=>i.label),datasets:[{data:vals,backgroundColor:items.map(i=>i.color),borderRadius:4,barPercentage:.8,categoryPercentage:.85}]},
-      options:{indexAxis:'y',responsive:false,animation:false,devicePixelRatio:1,
-        layout:{padding:{top:10,right:150,bottom:4,left:6}},
-        scales:{
-          x:{beginAtZero:true,grid:{color:'#e5e7eb'},ticks:{font:{family:FONT,size:18},color:'#6b7280'},
-             title:{display:true,text:totalKg>0?'บาท/กก.':'บาท',font:{family:FONT,size:18},color:'#6b7280'}},
-          y:{grid:{display:false},ticks:{font:{family:FONT,size:20},color:'#111827'}},
-        },
-        plugins:{legend:{display:false},tooltip:{enabled:false}}},
-      plugins:[{id:'barLabels',afterDatasetsDraw(c){
-        const ctx=c.ctx;
-        c.getDatasetMeta(0).data.forEach((bar,i)=>{
-          const pct=items[i].val/grand*100;
-          const v=vals[i];
-          ctx.save();
-          ctx.font=`bold 19px ${FONT}`; ctx.fillStyle='#111827';
-          ctx.textAlign='left'; ctx.textBaseline='middle';
-          ctx.fillText(`${v.toLocaleString('en-US',{maximumFractionDigits:2})} · ${pct.toFixed(0)}%`,bar.x+8,bar.y);
-          ctx.restore();
-        });
-      }}]
-    });
-    out={url:ch.toBase64Image('image/png'),w:W,h:H};
-    ch.destroy();
-  }catch(e){console.warn('cost bar image',e);}
-  cv.remove();
-  return out;
-}
-
 async function exportSummaryExcel(){
   if(!window.ExcelJS){
     showToast('กำลังโหลด ExcelJS...');
@@ -8018,7 +7973,7 @@ async function exportSummaryExcel(){
 
   if(!entries.length){showToast(`ไม่มีบ่อที่ปิดแล้วในปี ${beYear}`);return;}
 
-  // Cost share per cycle — same level-1 numbers as renderCostModalPieChart; bar chart drawn off-screen with Chart.js
+  // Cost share per cycle — same level-1 numbers as the pond detail modal's cost pie
   const costShareData={};
   entries.forEach(e=>{
     const items=costPieItems(e.cycleId);
@@ -8028,9 +7983,7 @@ async function exportSummaryExcel(){
     const hv=(STATE.pondHarvests&&STATE.pondHarvests[e.cycleId])||[];
     const totalKg=parseFloat(s.total)||hv.reduce((a,h)=>a+(parseFloat(h.kg)||0),0)
       ||((parseFloat(s.partial1)||0)+(parseFloat(s.partial2)||0)+(parseFloat(s.closed)||0));
-    const chart=costBarImage(items,totalKg);
     costShareData[e.cycleId]={
-      img:chart&&chart.url, imgW:chart&&chart.w, imgH:chart&&chart.h,
       rows:items.map(it=>[it.label,totalKg>0?it.val/totalKg:null,it.val/grand,it.color.replace('#','').toUpperCase()]),
       totalPerKg:totalKg>0?grand/totalKg:null,
     };
@@ -8171,9 +8124,9 @@ async function exportSummaryExcel(){
     const ws=wb.addWorksheet(wsName);
     ws.pageSetup={paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0};
 
-    // Blocks left → right: ข้อมูลบ่อ + การสุ่มกุ้ง (A-F) | สัดส่วนต้นทุน (H-J) | สรุปต้นทุน & รายได้ (L-N) | เคมีภัณฑ์ & อาหาร (P-T)
-    const B1=1,B2=8,B3=12,B4=16,LASTC=20;
-    [12,9,12,10,10,13, 3, 22,12,9, 3, 24,15,12, 3, 5,26,12,9,13].forEach((w,i)=>ws.getColumn(i+1).width=w);
+    // Blocks left → right: ข้อมูลบ่อ + สัดส่วนต้นทุน (A-F) | การสุ่มกุ้ง (H-M) | สรุปต้นทุน & รายได้ (O-Q) | เคมีภัณฑ์ & อาหาร (S-W)
+    const B1=1,B2=8,B3=15,B4=19,LASTC=23;
+    [12,9,12,10,10,13, 3, 12,9,12,10,10,13, 3, 24,15,12, 3, 5,26,12,9,13].forEach((w,i)=>ws.getColumn(i+1).width=w);
     const itemBG=(i)=>i%2===0?'FFFFFF':PG;
     const secHead=(row,c1,c2,text,bg)=>{
       ws.mergeCells(row,c1,row,c2);
@@ -8189,7 +8142,7 @@ async function exportSummaryExcel(){
     ST(ws.getCell(1,1),{bold:true,size:20,color:'FFFFFF',bg:DG,align:'center'});
     ws.getRow(1).height=38;
     [[B1,B1+5,`สรุปผลการเลี้ยง บ่อ ${pid}${cycleIndex>1?' (รอบ '+cycleIndex+')':''}  |  ปี ${beYear}`],
-     [B2,B2+2,'สัดส่วนต้นทุน'],[B3,B3+2,'สรุปต้นทุน & รายได้'],[B4,B4+4,'เคมีภัณฑ์ & อาหาร']].forEach(([c1,c2,t])=>{
+     [B2,B2+5,'ตารางอัตราการเติบโต'],[B3,B3+2,'สรุปต้นทุน & รายได้'],[B4,B4+4,'เคมีภัณฑ์ & อาหาร']].forEach(([c1,c2,t])=>{
       ws.mergeCells(2,c1,2,c2); ws.getCell(2,c1).value=t;
       ST(ws.getCell(2,c1),{bold:true,size:13,color:MG,bg:LG,align:'center'});
     });
@@ -8197,18 +8150,18 @@ async function exportSummaryExcel(){
 
     // ── SECTION HEADERS (row 3) + COLUMN HEADERS (row 4) ──
     secHead(3,B1,B1+5,'ข้อมูลบ่อ');
-    secHead(3,B2,B2+2,'สัดส่วนต้นทุน ต่อการผลิตกุ้ง 1 กก.');
+    secHead(3,B2,B2+5,`การสุ่มกุ้ง (${grecs.length} ครั้ง)`);
     secHead(3,B3,B3+2,'รายการค่าใช้จ่าย');
     secHead(3,B4,B4+4,'เคมีภัณฑ์');
     ws.getRow(3).height=22;
     ws.mergeCells(4,B1,4,B1+2); ws.mergeCells(4,B1+3,4,B1+5);
     colHeads(4,B1,['รายการ']); colHeads(4,B1+3,['ข้อมูล']);
-    colHeads(4,B2,['กลุ่มสินค้า','บาท/กก.','%']);
+    colHeads(4,B2,['วันที่','อายุ(วัน)','Size(ตัว/กก.)','MBW(g)','PDG(g/วัน)','อาหารสะสม(กก.)']);
     colHeads(4,B3,['รายการ','บาท','บาท/กก.']);
     colHeads(4,B4,['ที่','ชื่อ','ราคา/หน่วย','จำนวน','รวม']);
-    ws.getRow(4).height=22;
+    ws.getRow(4).height=30;
 
-    // ═══ BLOCK 1: ข้อมูลบ่อ, then การสุ่มกุ้ง ═══
+    // ═══ BLOCK 1: ข้อมูลบ่อ, then สัดส่วนต้นทุน ═══
     let AR=5;
     const pondInfo=[
       ['บ่อ',pid],
@@ -8240,72 +8193,68 @@ async function exportSummaryExcel(){
     });
     AR++; // spacer
 
-    // การสุ่มกุ้ง — same columns as the pond detail modal
-    secHead(AR,B1,B1+5,`การสุ่มกุ้ง (${grecs.length} ครั้ง)`);
+    // สัดส่วนต้นทุน — same numbers as the pond detail modal; label A-C, บาท/กก. D-E, % F
+    secHead(AR,B1,B1+5,'สัดส่วนต้นทุน ต่อการผลิตกุ้ง 1 กก.');
     AR++;
-    colHeads(AR,B1,['วันที่','อายุ(วัน)','Size(ตัว/กก.)','MBW(g)','PDG(g/วัน)','อาหารสะสม(กก.)']);
-    ws.getRow(AR).height=30;
+    ws.mergeCells(AR,B1,AR,B1+2); ws.mergeCells(AR,B1+3,AR,B1+4);
+    colHeads(AR,B1,['กลุ่มสินค้า']); colHeads(AR,B1+3,['บาท/กก.']); colHeads(AR,B1+5,['%']);
     AR++;
+    const share=costShareData[cycleId];
+    if(share){
+      share.rows.forEach((r,i)=>{
+        ws.getRow(AR).height=18;
+        const bg=itemBG(i);
+        ws.mergeCells(AR,B1,AR,B1+2); ws.mergeCells(AR,B1+3,AR,B1+4);
+        const c1=ws.getCell(AR,B1),c2=ws.getCell(AR,B1+3),c3=ws.getCell(AR,B1+5);
+        ST(c1,{size:10,bg,border:'thin'});
+        c1.value={richText:[{text:'■ ',font:{name:'TH SarabunPSK',size:12,color:{argb:'FF'+r[3]}}},{text:r[0],font:{name:'TH SarabunPSK',size:11}}]};
+        c2.value=r[1]; ST(c2,{size:10,bg,align:'right',fmt:'#,##0.00',border:'thin'});
+        c3.value=r[2]; ST(c3,{bold:true,size:10,color:r[3],bg,align:'right',fmt:'0%',border:'thin'});
+        AR++;
+      });
+      ws.mergeCells(AR,B1,AR,B1+2); ws.mergeCells(AR,B1+3,AR,B1+4);
+      ws.getCell(AR,B1).value='รวม';
+      ST(ws.getCell(AR,B1),{bold:true,color:MG,bg:LG,border:'thick'});
+      ws.getCell(AR,B1+3).value=share.totalPerKg;
+      ST(ws.getCell(AR,B1+3),{bold:true,color:MG,bg:LG,align:'right',fmt:'#,##0.00',border:'thick'});
+      ws.getCell(AR,B1+5).value=1;
+      ST(ws.getCell(AR,B1+5),{bold:true,color:MG,bg:LG,align:'right',fmt:'0%',border:'thick'});
+      AR++;
+    } else {
+      ws.mergeCells(AR,B1,AR,B1+5);
+      ws.getCell(AR,B1).value='ยังไม่มีข้อมูลต้นทุน';
+      ST(ws.getCell(AR,B1),{italic:true,size:10,color:'6B7280',align:'center',border:'thin'});
+      AR++;
+    }
+
+    // ═══ BLOCK 2: การสุ่มกุ้ง (same columns as the pond detail modal) ═══
+    let BR=5;
     const allG=STATE.growthRecords||[];
     const pdgOf=r=>r.pdg!=null&&r.pdg!==''?parseFloat(r.pdg):calcPDG(r,allG);
     const pdgVals=grecs.map(pdgOf).filter(v=>v!=null&&!isNaN(v));
     const avgPDG=pdgVals.length?pdgVals.reduce((a,b)=>a+b,0)/pdgVals.length:null;
     grecs.forEach((r,i)=>{
-      ws.getRow(AR).height=18;
+      ws.getRow(BR).height=18;
       [fmtD(r.date),n(r.age),n(r.size),n(r.mbw),pdgOf(r),n(r.accFeed)].forEach((v,ci)=>{
-        const cell=ws.getCell(AR,B1+ci);cell.value=(v==null||(typeof v==='number'&&isNaN(v)))?'-':v;
+        const cell=ws.getCell(BR,B2+ci);cell.value=(v==null||(typeof v==='number'&&isNaN(v)))?'-':v;
         ST(cell,{bg:itemBG(i),align:'center',bold:ci===2,fmt:['','0','#,##0.00','0.00','0.00','#,##0'][ci],border:'thin'});
       });
-      AR++;
+      BR++;
     });
     if(!grecs.length){
-      ws.mergeCells(AR,B1,AR,B1+5);
-      ws.getCell(AR,B1).value='ไม่มีข้อมูลการสุ่มไซส์ในรอบนี้';
-      ST(ws.getCell(AR,B1),{italic:true,size:10,color:'6B7280',align:'center',border:'thin'});
-      AR++;
+      ws.mergeCells(BR,B2,BR,B2+5);
+      ws.getCell(BR,B2).value='ไม่มีข้อมูลการสุ่มไซส์ในรอบนี้';
+      ST(ws.getCell(BR,B2),{italic:true,size:10,color:'6B7280',align:'center',border:'thin'});
+      BR++;
     }
     if(avgPDG!=null){
-      ws.mergeCells(AR,B1,AR,B1+3);
-      ws.getCell(AR,B1).value='PDG เฉลี่ย';
-      ST(ws.getCell(AR,B1),{bold:true,italic:true,size:10,color:MG,bg:LG,align:'right',border:'thin'});
-      ws.getCell(AR,B1+4).value=+avgPDG.toFixed(3);
-      ST(ws.getCell(AR,B1+4),{bold:true,color:MG,bg:LG,align:'center',fmt:'0.000',border:'thin'});
-      ST(ws.getCell(AR,B1+5),{bg:LG,border:'thin'});
-      AR++;
-    }
-
-    // ═══ BLOCK 2: สัดส่วนต้นทุน — table, then bar chart (same numbers as the pond detail modal) ═══
-    let BR=5;
-    const share=costShareData[cycleId];
-    if(share){
-      share.rows.forEach((r,i)=>{
-        ws.getRow(BR).height=Math.max(ws.getRow(BR).height||0,18);
-        const bg=itemBG(i);
-        const c1=ws.getCell(BR,B2),c2=ws.getCell(BR,B2+1),c3=ws.getCell(BR,B2+2);
-        ST(c1,{size:10,bg,border:'thin'});
-        c1.value={richText:[{text:'■ ',font:{name:'TH SarabunPSK',size:12,color:{argb:'FF'+r[3]}}},{text:r[0],font:{name:'TH SarabunPSK',size:11}}]};
-        c2.value=r[1]; ST(c2,{size:10,bg,align:'right',fmt:'#,##0.00',border:'thin'});
-        c3.value=r[2]; ST(c3,{bold:true,size:10,color:r[3],bg,align:'right',fmt:'0%',border:'thin'});
-        BR++;
-      });
-      ws.getCell(BR,B2).value='รวม';
-      ST(ws.getCell(BR,B2),{bold:true,color:MG,bg:LG,border:'thick'});
-      ws.getCell(BR,B2+1).value=share.totalPerKg;
-      ST(ws.getCell(BR,B2+1),{bold:true,color:MG,bg:LG,align:'right',fmt:'#,##0.00',border:'thick'});
-      ws.getCell(BR,B2+2).value=1;
-      ST(ws.getCell(BR,B2+2),{bold:true,color:MG,bg:LG,align:'right',fmt:'0%',border:'thick'});
-      BR+=2;
-      if(share.img){
-        // image is drawn large and scaled down to fill the H-J block; rows default to 15pt = 20px
-        const k=0.62, h=share.imgH*k, rowsNeeded=Math.ceil((h+8)/20);
-        ws.addImage(wb.addImage({base64:share.img,extension:'png'}),
-          {tl:{col:B2-1+0.05,row:BR-1+0.2},ext:{width:share.imgW*k,height:h},editAs:'oneCell'});
-        BR+=rowsNeeded;
-      }
-    } else {
-      ws.mergeCells(BR,B2,BR,B2+2);
-      ws.getCell(BR,B2).value='ยังไม่มีข้อมูลต้นทุน';
-      ST(ws.getCell(BR,B2),{italic:true,size:10,color:'6B7280',align:'center',border:'thin'});
+      ws.mergeCells(BR,B2,BR,B2+3);
+      ws.getCell(BR,B2).value='PDG เฉลี่ย';
+      ST(ws.getCell(BR,B2),{bold:true,italic:true,size:10,color:MG,bg:LG,align:'right',border:'thin'});
+      ws.getCell(BR,B2+4).value=+avgPDG.toFixed(3);
+      ST(ws.getCell(BR,B2+4),{bold:true,color:MG,bg:LG,align:'center',fmt:'0.000',border:'thin'});
+      ST(ws.getCell(BR,B2+5),{bg:LG,border:'thin'});
+      BR++;
     }
 
     // ═══ BLOCK 3: สรุปต้นทุน & รายได้ ═══
@@ -8342,20 +8291,24 @@ async function exportSummaryExcel(){
     const harvestSection=(label,kg,size,pricePerKg,revenue,pipe)=>{
       secHead(RR,B3,B3+2,label,'19A37E');
       RR++;
+      // label | value | unit
       const hvRows=[
-        ['น้ำหนัก (กก.)',kg,'#,##0.0'],
-        ['ขนาด (ตัว/กก.)',n(size),'0'],
-        ['ราคา (บาท/กก.)',n(pricePerKg),'#,##0'],
-        ['รายได้ (บาท)',n(revenue),'#,##0'],
-        ['ค่าท่อ (บาท)',n(pipe),'#,##0'],
+        ['น้ำหนัก',kg,'#,##0.0','กก.'],
+        ['ขนาด',n(size),'0','ตัว/กก.'],
+        ['ราคา',n(pricePerKg),'#,##0','บาท/กก.'],
+        ['รายได้',n(revenue),'#,##0','บาท'],
+        ['ค่าท่อ',n(pipe),'#,##0','บาท'],
       ];
       hvRows.forEach((r,i)=>{
-        if(r[1]==null&&r[0]!=='รายได้ (บาท)') return;
+        if(r[1]==null&&r[0]!=='รายได้') return;
+        const isPrice=r[0]==='ราคา';
         ws.getRow(RR).height=Math.max(ws.getRow(RR).height||0,18);
         ws.getCell(RR,B3).value=r[0];
         ST(ws.getCell(RR,B3),{bg:itemBG(i),size:10,border:'thin'});
         ws.getCell(RR,B3+1).value=r[1];
-        ST(ws.getCell(RR,B3+1),{bg:itemBG(i),bold:r[0].startsWith('ราคา'),color:r[0].startsWith('ราคา')?MG:'111827',align:'right',fmt:r[2],border:'thin'});
+        ST(ws.getCell(RR,B3+1),{bg:itemBG(i),bold:isPrice,color:isPrice?MG:'111827',align:'right',fmt:r[2],border:'thin'});
+        ws.getCell(RR,B3+2).value=r[3];
+        ST(ws.getCell(RR,B3+2),{bg:itemBG(i),size:10,color:'6B7280',border:'thin'});
         RR++;
       });
     };
