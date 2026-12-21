@@ -7927,7 +7927,7 @@ function _xlDate(val){
 /* ============================================================
    EXPORT TO EXCEL — per-pond sheets + overview (ExcelJS)
    ============================================================ */
-// Level-1 cost categories for a cycle, as shown in the pond detail modal's pie
+// Level-1 cost categories for a cycle, as shown in the pond detail modal's pie (used by the Excel export)
 function costPieItems(cid){
   const costs2=(STATE.pondCosts2&&STATE.pondCosts2[cid])||{};
   const tot={};
@@ -7936,41 +7936,49 @@ function costPieItems(cid){
   return Object.entries(tot).sort((a,b)=>b[1]-a[1])
     .map(([k,val])=>({key:k,label:COST_CAT_LABELS[k]||k,val,color:COST_CAT_COLORS[k]||'#94a3b8'}));
 }
-// Draws the pie with % labels on an off-screen canvas; returns a PNG data URL (or null)
-function costPieImage(items){
+// Horizontal bar chart of cost per kg (labels: "50.64 · 38%"), drawn off-screen at 2× with Chart.js.
+// Returns {url,w,h} in canvas pixels, or null.
+function costBarImage(items, totalKg){
   if(!window.Chart||!items.length) return null;
-  const cv=document.createElement('canvas');
-  cv.width=600; cv.height=600;
-  cv.style.cssText='position:fixed;left:-10000px;top:0;width:600px;height:600px;';
-  document.body.appendChild(cv);
   const grand=items.reduce((a,b)=>a+b.val,0);
-  let url=null;
+  const vals=items.map(i=>totalKg>0?i.val/totalKg:i.val);
+  const W=620, H=items.length*52+70;
+  const cv=document.createElement('canvas');
+  cv.width=W; cv.height=H;
+  cv.style.cssText=`position:fixed;left:-10000px;top:0;width:${W}px;height:${H}px;`;
+  document.body.appendChild(cv);
+  const FONT='Tahoma, "Leelawadee UI", sans-serif';
+  let out=null;
   try{
     const ch=new Chart(cv.getContext('2d'),{
-      type:'pie',
-      data:{labels:items.map(i=>i.label),datasets:[{data:items.map(i=>i.val),backgroundColor:items.map(i=>i.color),borderWidth:3,borderColor:'#fff'}]},
-      options:{responsive:false,animation:false,devicePixelRatio:1,layout:{padding:8},
+      type:'bar',
+      data:{labels:items.map(i=>i.label),datasets:[{data:vals,backgroundColor:items.map(i=>i.color),borderRadius:4,barPercentage:.8,categoryPercentage:.85}]},
+      options:{indexAxis:'y',responsive:false,animation:false,devicePixelRatio:1,
+        layout:{padding:{top:10,right:150,bottom:4,left:6}},
+        scales:{
+          x:{beginAtZero:true,grid:{color:'#e5e7eb'},ticks:{font:{family:FONT,size:18},color:'#6b7280'},
+             title:{display:true,text:totalKg>0?'บาท/กก.':'บาท',font:{family:FONT,size:18},color:'#6b7280'}},
+          y:{grid:{display:false},ticks:{font:{family:FONT,size:20},color:'#111827'}},
+        },
         plugins:{legend:{display:false},tooltip:{enabled:false}}},
-      plugins:[{id:'pctLabels',afterDatasetsDraw(c){
+      plugins:[{id:'barLabels',afterDatasetsDraw(c){
         const ctx=c.ctx;
-        c.getDatasetMeta(0).data.forEach((arc,i)=>{
+        c.getDatasetMeta(0).data.forEach((bar,i)=>{
           const pct=items[i].val/grand*100;
-          if(pct<4) return;
-          const {x,y}=arc.tooltipPosition();
+          const v=vals[i];
           ctx.save();
-          ctx.font='bold 30px sans-serif'; ctx.fillStyle='#fff';
-          ctx.textAlign='center'; ctx.textBaseline='middle';
-          ctx.shadowColor='rgba(0,0,0,.35)'; ctx.shadowBlur=4;
-          ctx.fillText(pct.toFixed(0)+'%',x,y);
+          ctx.font=`bold 19px ${FONT}`; ctx.fillStyle='#111827';
+          ctx.textAlign='left'; ctx.textBaseline='middle';
+          ctx.fillText(`${v.toLocaleString('en-US',{maximumFractionDigits:2})} · ${pct.toFixed(0)}%`,bar.x+8,bar.y);
           ctx.restore();
         });
       }}]
     });
-    url=ch.toBase64Image('image/png');
+    out={url:ch.toBase64Image('image/png'),w:W,h:H};
     ch.destroy();
-  }catch(e){console.warn('cost pie image',e);}
+  }catch(e){console.warn('cost bar image',e);}
   cv.remove();
-  return url;
+  return out;
 }
 
 async function exportSummaryExcel(){
@@ -8010,8 +8018,8 @@ async function exportSummaryExcel(){
 
   if(!entries.length){showToast(`ไม่มีบ่อที่ปิดแล้วในปี ${beYear}`);return;}
 
-  // Cost-share pie per cycle — same level-1 numbers as renderCostModalPieChart, drawn off-screen with Chart.js
-  const costPieImages={};
+  // Cost share per cycle — same level-1 numbers as renderCostModalPieChart; bar chart drawn off-screen with Chart.js
+  const costShareData={};
   entries.forEach(e=>{
     const items=costPieItems(e.cycleId);
     if(!items.length) return;
@@ -8020,10 +8028,9 @@ async function exportSummaryExcel(){
     const hv=(STATE.pondHarvests&&STATE.pondHarvests[e.cycleId])||[];
     const totalKg=parseFloat(s.total)||hv.reduce((a,h)=>a+(parseFloat(h.kg)||0),0)
       ||((parseFloat(s.partial1)||0)+(parseFloat(s.partial2)||0)+(parseFloat(s.closed)||0));
-    const img=costPieImage(items);
-    if(!img) return;
-    costPieImages[e.cycleId]={
-      img,
+    const chart=costBarImage(items,totalKg);
+    costShareData[e.cycleId]={
+      img:chart&&chart.url, imgW:chart&&chart.w, imgH:chart&&chart.h,
       rows:items.map(it=>[it.label,totalKg>0?it.val/totalKg:null,it.val/grand,it.color.replace('#','').toUpperCase()]),
       totalPerKg:totalKg>0?grand/totalKg:null,
     };
@@ -8164,134 +8171,45 @@ async function exportSummaryExcel(){
     const ws=wb.addWorksheet(wsName);
     ws.pageSetup={paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0};
 
-    // Column widths: A-E=items, F=gap, G-L=sampling/pond info/cost pie, M=gap, N-P=costs/harvest
-    [5,26,12,9,13, 3, 12,9,12,10,10,13, 3, 24,15,12].forEach((w,i)=>ws.getColumn(i+1).width=w);
+    // Blocks left → right: ข้อมูลบ่อ + การสุ่มกุ้ง (A-F) | สัดส่วนต้นทุน (H-J) | สรุปต้นทุน & รายได้ (L-N) | เคมีภัณฑ์ & อาหาร (P-T)
+    const B1=1,B2=8,B3=12,B4=16,LASTC=20;
+    [12,9,12,10,10,13, 3, 22,12,9, 3, 24,15,12, 3, 5,26,12,9,13].forEach((w,i)=>ws.getColumn(i+1).width=w);
+    const itemBG=(i)=>i%2===0?'FFFFFF':PG;
+    const secHead=(row,c1,c2,text,bg)=>{
+      ws.mergeCells(row,c1,row,c2);
+      ws.getCell(row,c1).value=text;
+      ST(ws.getCell(row,c1),{bold:true,size:11,color:'FFFFFF',bg:bg||DG,align:'center',border:'thick'});
+    };
+    const colHeads=(row,c,labels)=>labels.forEach((l,i)=>{const cell=ws.getCell(row,c+i);cell.value=l;
+      ST(cell,{bold:true,size:10,wrap:true,color:'FFFFFF',bg:'19A37E',align:'center',border:'thin'});});
 
     // ── HEADER (rows 1-2) ──
-    ws.mergeCells(1,1,1,16);
+    ws.mergeCells(1,1,1,LASTC);
     ws.getCell(1,1).value='ชาญวิทย์ฟาร์ม';
     ST(ws.getCell(1,1),{bold:true,size:20,color:'FFFFFF',bg:DG,align:'center'});
     ws.getRow(1).height=38;
-
-    ws.mergeCells(2,1,2,5);
-    ws.getCell(2,1).value=`สรุปผลการเลี้ยง บ่อ ${pid}${cycleIndex>1?' (รอบ '+cycleIndex+')':''}  |  ปี ${beYear}`;
-    ST(ws.getCell(2,1),{bold:true,size:13,color:MG,bg:LG,align:'center'});
-    ws.mergeCells(2,7,2,12);
-    ws.getCell(2,7).value='ตารางอัตราการเติบโต';
-    ST(ws.getCell(2,7),{bold:true,size:13,color:MG,bg:LG,align:'center'});
-    ws.mergeCells(2,14,2,16);
-    ws.getCell(2,14).value='สรุปต้นทุน & รายได้';
-    ST(ws.getCell(2,14),{bold:true,size:13,color:MG,bg:LG,align:'center'});
+    [[B1,B1+5,`สรุปผลการเลี้ยง บ่อ ${pid}${cycleIndex>1?' (รอบ '+cycleIndex+')':''}  |  ปี ${beYear}`],
+     [B2,B2+2,'สัดส่วนต้นทุน'],[B3,B3+2,'สรุปต้นทุน & รายได้'],[B4,B4+4,'เคมีภัณฑ์ & อาหาร']].forEach(([c1,c2,t])=>{
+      ws.mergeCells(2,c1,2,c2); ws.getCell(2,c1).value=t;
+      ST(ws.getCell(2,c1),{bold:true,size:13,color:MG,bg:LG,align:'center'});
+    });
     ws.getRow(2).height=26;
 
-    // ── SECTION HEADERS (row 3) ──
-    ws.mergeCells(3,1,3,5);
-    ws.getCell(3,1).value='เคมีภัณฑ์';
-    ST(ws.getCell(3,1),{bold:true,size:11,color:'FFFFFF',bg:DG,align:'center',border:'thick'});
-    ws.mergeCells(3,7,3,12);
-    ws.getCell(3,7).value=`การสุ่มกุ้ง (${grecs.length} ครั้ง)`;
-    ST(ws.getCell(3,7),{bold:true,size:11,color:'FFFFFF',bg:DG,align:'center',border:'thick'});
-    ws.mergeCells(3,14,3,16);
-    ws.getCell(3,14).value='รายการค่าใช้จ่าย';
-    ST(ws.getCell(3,14),{bold:true,size:11,color:'FFFFFF',bg:DG,align:'center',border:'thick'});
+    // ── SECTION HEADERS (row 3) + COLUMN HEADERS (row 4) ──
+    secHead(3,B1,B1+5,'ข้อมูลบ่อ');
+    secHead(3,B2,B2+2,'สัดส่วนต้นทุน ต่อการผลิตกุ้ง 1 กก.');
+    secHead(3,B3,B3+2,'รายการค่าใช้จ่าย');
+    secHead(3,B4,B4+4,'เคมีภัณฑ์');
     ws.getRow(3).height=22;
-
-    // ── COL HEADERS (row 4) ──
-    const hdrCols_L=['ที่','ชื่อ','ราคา/หน่วย','จำนวน','รวม'];
-    const hdrCols_C=['วันที่','อายุ(วัน)','Size(ตัว/กก.)','MBW(g)','PDG(g/วัน)','อาหารสะสม(กก.)'];
-    const hdrCols_R=['รายการ','บาท','บาท/กก.'];
-    hdrCols_L.forEach((l,i)=>{const c=ws.getCell(4,i+1);c.value=l;ST(c,{bold:true,size:10,color:'FFFFFF',bg:'19A37E',align:'center',border:'thin'});});
-    hdrCols_C.forEach((l,i)=>{const c=ws.getCell(4,i+7);c.value=l;ST(c,{bold:true,size:10,wrap:true,color:'FFFFFF',bg:'19A37E',align:'center',border:'thin'});});
-    hdrCols_R.forEach((l,i)=>{const c=ws.getCell(4,i+14);c.value=l;ST(c,{bold:true,size:10,color:'FFFFFF',bg:'19A37E',align:'center',border:'thin'});});
+    ws.mergeCells(4,B1,4,B1+2); ws.mergeCells(4,B1+3,4,B1+5);
+    colHeads(4,B1,['รายการ']); colHeads(4,B1+3,['ข้อมูล']);
+    colHeads(4,B2,['กลุ่มสินค้า','บาท/กก.','%']);
+    colHeads(4,B3,['รายการ','บาท','บาท/กก.']);
+    colHeads(4,B4,['ที่','ชื่อ','ราคา/หน่วย','จำนวน','รวม']);
     ws.getRow(4).height=22;
 
-    // ── LEFT: Chemical items ──
-    let LR=5;
-    const itemBG=(i)=>i%2===0?'FFFFFF':PG;
-    chems.forEach((it,i)=>{
-      ws.getRow(LR).height=18;
-      const row=[i+1,it.name,n(it.priceUnit),n(it.qty),n(it.total)||((n(it.priceUnit)||0)*(n(it.qty)||0))];
-      row.forEach((v,ci)=>{
-        const cell=ws.getCell(LR,ci+1);cell.value=v;
-        ST(cell,{bg:itemBG(i),align:ci>1?'right':'left',fmt:ci>1?'#,##0':'',border:'thin'});
-      });
-      LR++;
-    });
-    // Chem subtotal
-    if(chems.length){
-      const chemTotal=costs2.chemical||(chems.reduce((s,it)=>s+(n(it.total)||0),0));
-      ws.mergeCells(LR,1,LR,4);
-      ws.getCell(LR,1).value='รวมเคมีภัณฑ์';
-      ST(ws.getCell(LR,1),{bold:true,size:11,color:MG,bg:LG,align:'right',border:'thin'});
-      ws.getCell(LR,5).value=chemTotal;
-      ST(ws.getCell(LR,5),{bold:true,color:MG,bg:LG,align:'right',fmt:'#,##0',border:'thin'});
-      LR++;
-    }
-
-    // Feed section header
-    ws.mergeCells(LR,1,LR,5);
-    ws.getCell(LR,1).value='อาหาร';
-    ST(ws.getCell(LR,1),{bold:true,size:11,color:'FFFFFF',bg:DG,align:'center',border:'thick'});
-    LR++;
-
-    feeds.forEach((it,i)=>{
-      ws.getRow(LR).height=18;
-      const row=[i+1,it.name,n(it.priceUnit),n(it.qty),n(it.total)||((n(it.priceUnit)||0)*(n(it.qty)||0))];
-      row.forEach((v,ci)=>{
-        const cell=ws.getCell(LR,ci+1);cell.value=v;
-        ST(cell,{bg:itemBG(i),align:ci>1?'right':'left',fmt:ci>1?'#,##0':'',border:'thin'});
-      });
-      LR++;
-    });
-    // Feed subtotal
-    if(feeds.length){
-      const feedTotal=costs2.feed||(feeds.reduce((s,it)=>s+(n(it.total)||0),0));
-      ws.mergeCells(LR,1,LR,4);
-      ws.getCell(LR,1).value='รวมอาหาร';
-      ST(ws.getCell(LR,1),{bold:true,size:11,color:AM,bg:YL,align:'right',border:'thin'});
-      ws.getCell(LR,5).value=feedTotal;
-      ST(ws.getCell(LR,5),{bold:true,color:AM,bg:YL,align:'right',fmt:'#,##0',border:'thin'});
-      LR++;
-    }
-
-    // ── CENTER: Sampling table (same columns as "การสุ่มกุ้ง" in the pond detail modal) ──
-    let CR=5;
-    const allG=STATE.growthRecords||[];
-    const pdgOf=r=>r.pdg!=null&&r.pdg!==''?parseFloat(r.pdg):calcPDG(r,allG);
-    const pdgVals=grecs.map(pdgOf).filter(v=>v!=null&&!isNaN(v));
-    const avgPDG=pdgVals.length?pdgVals.reduce((a,b)=>a+b,0)/pdgVals.length:null;
-    grecs.forEach((r,i)=>{
-      ws.getRow(CR).height=18;
-      [fmtD(r.date),n(r.age),n(r.size),n(r.mbw),pdgOf(r),n(r.accFeed)].forEach((v,ci)=>{
-        const cell=ws.getCell(CR,ci+7);cell.value=(v==null||(typeof v==='number'&&isNaN(v)))?'-':v;
-        ST(cell,{bg:itemBG(i),align:'center',bold:ci===2,fmt:['','0','#,##0.00','0.00','0.00','#,##0'][ci],border:'thin'});
-      });
-      CR++;
-    });
-    if(!grecs.length){
-      ws.mergeCells(CR,7,CR,12);
-      ws.getCell(CR,7).value='ไม่มีข้อมูลการสุ่มไซส์ในรอบนี้';
-      ST(ws.getCell(CR,7),{italic:true,size:10,color:'6B7280',align:'center',border:'thin'});
-      CR++;
-    }
-    // PDG average
-    if(avgPDG!=null){
-      ws.mergeCells(CR,7,CR,10);
-      ws.getCell(CR,7).value='PDG เฉลี่ย';
-      ST(ws.getCell(CR,7),{bold:true,italic:true,size:10,color:MG,bg:LG,align:'right',border:'thin'});
-      ws.getCell(CR,11).value=+avgPDG.toFixed(3);
-      ST(ws.getCell(CR,11),{bold:true,color:MG,bg:LG,align:'center',fmt:'0.000',border:'thin'});
-      ws.getCell(CR,12).value=null;
-      ST(ws.getCell(CR,12),{bg:LG,border:'thin'});
-      CR++;
-    }
-    CR++; // spacer
-
-    // Pond info section
-    ws.mergeCells(CR,7,CR,12);
-    ws.getCell(CR,7).value='ข้อมูลบ่อ';
-    ST(ws.getCell(CR,7),{bold:true,size:11,color:'FFFFFF',bg:DG,align:'center',border:'thick'});
-    CR++;
+    // ═══ BLOCK 1: ข้อมูลบ่อ, then การสุ่มกุ้ง ═══
+    let AR=5;
     const pondInfo=[
       ['บ่อ',pid],
       ['ผู้ดูแลบ่อ',pond.caretaker||'-'],
@@ -8311,101 +8229,118 @@ async function exportSummaryExcel(){
       ['%SR (อัตรารอด)',n(s.sr)?n(s.sr)/100:null,'0.0%'],
     ];
     pondInfo.forEach((row,i)=>{
-      ws.getRow(CR).height=18;
-      ws.mergeCells(CR,7,CR,9);
-      ws.getCell(CR,7).value=row[0];
-      ST(ws.getCell(CR,7),{bg:i%2===0?'F8FFFE':PG,size:10,border:'thin'});
-      ws.mergeCells(CR,10,CR,12);
-      ws.getCell(CR,10).value=row[1];
-      ST(ws.getCell(CR,10),{bg:i%2===0?'F8FFFE':PG,bold:true,color:MG,align:'center',fmt:row[2]||'',border:'thin'});
-      CR++;
+      ws.getRow(AR).height=18;
+      ws.mergeCells(AR,B1,AR,B1+2);
+      ws.getCell(AR,B1).value=row[0];
+      ST(ws.getCell(AR,B1),{bg:i%2===0?'F8FFFE':PG,size:10,border:'thin'});
+      ws.mergeCells(AR,B1+3,AR,B1+5);
+      ws.getCell(AR,B1+3).value=row[1];
+      ST(ws.getCell(AR,B1+3),{bg:i%2===0?'F8FFFE':PG,bold:true,color:MG,align:'center',fmt:row[2]||'',border:'thin'});
+      AR++;
     });
+    AR++; // spacer
 
-    // ── CENTER: Cost share pie + table (same as "สัดส่วนต้นทุน" in the pond detail modal) ──
-    const pie=costPieImages[cycleId];
-    if(pie){
-      CR++;
-      ws.mergeCells(CR,7,CR,12);
-      ws.getCell(CR,7).value='สัดส่วนต้นทุน ต่อการผลิตกุ้ง 1 กก.';
-      ST(ws.getCell(CR,7),{bold:true,size:11,color:'FFFFFF',bg:DG,align:'center',border:'thick'});
-      CR++;
-      // image: 300×300 px, roughly centred in G-L, over 13 rows of 24 px
-      const PIE_ROWS=13;
-      for(let r=0;r<PIE_ROWS;r++) ws.getRow(CR+r).height=18;
-      ws.addImage(wb.addImage({base64:pie.img,extension:'png'}),
-        {tl:{col:7.45,row:CR-1+0.2},ext:{width:300,height:300},editAs:'oneCell'});
-      CR+=PIE_ROWS;
-      [['กลุ่มสินค้า','บาท/กก.','%']].concat(pie.rows).forEach((r,i)=>{
-        const hdr=i===0;
-        ws.getRow(CR).height=18;
-        ws.mergeCells(CR,7,CR,9);
-        ws.mergeCells(CR,10,CR,11);
-        const bg=hdr?'19A37E':itemBG(i-1);
-        const c1=ws.getCell(CR,7),c2=ws.getCell(CR,10),c3=ws.getCell(CR,12);
-        c1.value=hdr?r[0]:'■ '+r[0]; c2.value=r[1]; c3.value=r[2];
-        ST(c1,{bold:hdr,size:10,color:hdr?'FFFFFF':'111827',bg,border:'thin'});
-        if(!hdr) c1.value={richText:[{text:'■ ',font:{name:'TH SarabunPSK',size:12,color:{argb:'FF'+r[3]}}},{text:r[0],font:{name:'TH SarabunPSK',size:11}}]};
-        ST(c2,{bold:hdr,size:10,color:hdr?'FFFFFF':'111827',bg,align:hdr?'center':'right',fmt:'#,##0.00',border:'thin'});
-        ST(c3,{bold:true,size:10,color:hdr?'FFFFFF':r[3],bg,align:hdr?'center':'right',fmt:'0%',border:'thin'});
-        CR++;
+    // การสุ่มกุ้ง — same columns as the pond detail modal
+    secHead(AR,B1,B1+5,`การสุ่มกุ้ง (${grecs.length} ครั้ง)`);
+    AR++;
+    colHeads(AR,B1,['วันที่','อายุ(วัน)','Size(ตัว/กก.)','MBW(g)','PDG(g/วัน)','อาหารสะสม(กก.)']);
+    ws.getRow(AR).height=30;
+    AR++;
+    const allG=STATE.growthRecords||[];
+    const pdgOf=r=>r.pdg!=null&&r.pdg!==''?parseFloat(r.pdg):calcPDG(r,allG);
+    const pdgVals=grecs.map(pdgOf).filter(v=>v!=null&&!isNaN(v));
+    const avgPDG=pdgVals.length?pdgVals.reduce((a,b)=>a+b,0)/pdgVals.length:null;
+    grecs.forEach((r,i)=>{
+      ws.getRow(AR).height=18;
+      [fmtD(r.date),n(r.age),n(r.size),n(r.mbw),pdgOf(r),n(r.accFeed)].forEach((v,ci)=>{
+        const cell=ws.getCell(AR,B1+ci);cell.value=(v==null||(typeof v==='number'&&isNaN(v)))?'-':v;
+        ST(cell,{bg:itemBG(i),align:'center',bold:ci===2,fmt:['','0','#,##0.00','0.00','0.00','#,##0'][ci],border:'thin'});
       });
-      ws.mergeCells(CR,7,CR,9);
-      ws.mergeCells(CR,10,CR,11);
-      ws.getCell(CR,7).value='รวม';
-      ST(ws.getCell(CR,7),{bold:true,color:MG,bg:LG,border:'thick'});
-      ws.getCell(CR,10).value=pie.totalPerKg;
-      ST(ws.getCell(CR,10),{bold:true,color:MG,bg:LG,align:'right',fmt:'#,##0.00',border:'thick'});
-      ws.getCell(CR,12).value=1;
-      ST(ws.getCell(CR,12),{bold:true,color:MG,bg:LG,align:'right',fmt:'0%',border:'thick'});
-      CR++;
+      AR++;
+    });
+    if(!grecs.length){
+      ws.mergeCells(AR,B1,AR,B1+5);
+      ws.getCell(AR,B1).value='ไม่มีข้อมูลการสุ่มไซส์ในรอบนี้';
+      ST(ws.getCell(AR,B1),{italic:true,size:10,color:'6B7280',align:'center',border:'thin'});
+      AR++;
+    }
+    if(avgPDG!=null){
+      ws.mergeCells(AR,B1,AR,B1+3);
+      ws.getCell(AR,B1).value='PDG เฉลี่ย';
+      ST(ws.getCell(AR,B1),{bold:true,italic:true,size:10,color:MG,bg:LG,align:'right',border:'thin'});
+      ws.getCell(AR,B1+4).value=+avgPDG.toFixed(3);
+      ST(ws.getCell(AR,B1+4),{bold:true,color:MG,bg:LG,align:'center',fmt:'0.000',border:'thin'});
+      ST(ws.getCell(AR,B1+5),{bg:LG,border:'thin'});
+      AR++;
     }
 
-    // ── RIGHT: Cost summary ──
+    // ═══ BLOCK 2: สัดส่วนต้นทุน — table, then bar chart (same numbers as the pond detail modal) ═══
+    let BR=5;
+    const share=costShareData[cycleId];
+    if(share){
+      share.rows.forEach((r,i)=>{
+        ws.getRow(BR).height=Math.max(ws.getRow(BR).height||0,18);
+        const bg=itemBG(i);
+        const c1=ws.getCell(BR,B2),c2=ws.getCell(BR,B2+1),c3=ws.getCell(BR,B2+2);
+        ST(c1,{size:10,bg,border:'thin'});
+        c1.value={richText:[{text:'■ ',font:{name:'TH SarabunPSK',size:12,color:{argb:'FF'+r[3]}}},{text:r[0],font:{name:'TH SarabunPSK',size:11}}]};
+        c2.value=r[1]; ST(c2,{size:10,bg,align:'right',fmt:'#,##0.00',border:'thin'});
+        c3.value=r[2]; ST(c3,{bold:true,size:10,color:r[3],bg,align:'right',fmt:'0%',border:'thin'});
+        BR++;
+      });
+      ws.getCell(BR,B2).value='รวม';
+      ST(ws.getCell(BR,B2),{bold:true,color:MG,bg:LG,border:'thick'});
+      ws.getCell(BR,B2+1).value=share.totalPerKg;
+      ST(ws.getCell(BR,B2+1),{bold:true,color:MG,bg:LG,align:'right',fmt:'#,##0.00',border:'thick'});
+      ws.getCell(BR,B2+2).value=1;
+      ST(ws.getCell(BR,B2+2),{bold:true,color:MG,bg:LG,align:'right',fmt:'0%',border:'thick'});
+      BR+=2;
+      if(share.img){
+        // image is drawn large and scaled down to fill the H-J block; rows default to 15pt = 20px
+        const k=0.62, h=share.imgH*k, rowsNeeded=Math.ceil((h+8)/20);
+        ws.addImage(wb.addImage({base64:share.img,extension:'png'}),
+          {tl:{col:B2-1+0.05,row:BR-1+0.2},ext:{width:share.imgW*k,height:h},editAs:'oneCell'});
+        BR+=rowsNeeded;
+      }
+    } else {
+      ws.mergeCells(BR,B2,BR,B2+2);
+      ws.getCell(BR,B2).value='ยังไม่มีข้อมูลต้นทุน';
+      ST(ws.getCell(BR,B2),{italic:true,size:10,color:'6B7280',align:'center',border:'thin'});
+    }
+
+    // ═══ BLOCK 3: สรุปต้นทุน & รายได้ ═══
     let RR=5;
     const costLabel={
       postlarva:'ลูกกุ้ง',feed:'อาหาร',chemical:'เคมีภัณฑ์',electricity:'ค่าไฟ',
       laborPercent:'เปอร์เซ็นต์ลูกน้อง',laborSalary:'เงินเดือนลูกน้อง',
       fuel:'ค่าน้ำมัน',pipePa:'ค่าท่อ',partial:'ค่าพาเชี่ยล',mudPump:'ค่าฉีดเลน',
     };
+    const costRow=(label,amt,bg)=>{
+      const pKg=n(s.total)>0?Math.round(amt/(n(s.total)||1)):null;
+      ws.getRow(RR).height=Math.max(ws.getRow(RR).height||0,18);
+      ws.getCell(RR,B3).value=label;        ST(ws.getCell(RR,B3),{bg,border:'thin'});
+      ws.getCell(RR,B3+1).value=amt;        ST(ws.getCell(RR,B3+1),{bg,align:'right',fmt:'#,##0',border:'thin'});
+      ws.getCell(RR,B3+2).value=pKg;        ST(ws.getCell(RR,B3+2),{bg,align:'right',fmt:'#,##0',border:'thin'});
+      RR++;
+    };
     COST_ITEMS.forEach((it,i)=>{
       const amt=parseFloat(costs2[it.id])||0; if(!amt) return;
-      const pKg=n(s.total)>0?Math.round(amt/(n(s.total)||1)):null;
-      ws.getRow(RR).height=18;
-      ws.getCell(RR,14).value=costLabel[it.id]||it.label;
-      ST(ws.getCell(RR,14),{bg:itemBG(i),border:'thin'});
-      ws.getCell(RR,15).value=amt;
-      ST(ws.getCell(RR,15),{bg:itemBG(i),align:'right',fmt:'#,##0',border:'thin'});
-      ws.getCell(RR,16).value=pKg;
-      ST(ws.getCell(RR,16),{bg:itemBG(i),align:'right',fmt:'#,##0',border:'thin'});
-      RR++;
+      costRow(costLabel[it.id]||it.label,amt,itemBG(i));
     });
-    // Custom costs
-    (costs2._custom||[]).forEach((it,i)=>{
+    (costs2._custom||[]).forEach(it=>{
       const amt=parseFloat(it.amount)||0; if(!amt) return;
-      const pKg=n(s.total)>0?Math.round(amt/(n(s.total)||1)):null;
-      ws.getRow(RR).height=18;
-      ws.getCell(RR,14).value=it.name||'อื่นๆ';
-      ST(ws.getCell(RR,14),{bg:PG,border:'thin'});
-      ws.getCell(RR,15).value=amt;
-      ST(ws.getCell(RR,15),{bg:PG,align:'right',fmt:'#,##0',border:'thin'});
-      ws.getCell(RR,16).value=pKg;
-      ST(ws.getCell(RR,16),{bg:PG,align:'right',fmt:'#,##0',border:'thin'});
-      RR++;
+      costRow(it.name||'อื่นๆ',amt,PG);
     });
-    // Cost total
-    ws.getCell(RR,14).value='รวมต้นทุน';
-    ST(ws.getCell(RR,14),{bold:true,size:11,color:'FFFFFF',bg:DG,align:'right',border:'thick'});
-    ws.getCell(RR,15).value=totalCost||null;
-    ST(ws.getCell(RR,15),{bold:true,color:'FFFFFF',bg:DG,align:'right',fmt:'#,##0',border:'thick'});
-    ws.getCell(RR,16).value=cpkg;
-    ST(ws.getCell(RR,16),{bold:true,color:'FFFFFF',bg:DG,align:'right',fmt:'#,##0',border:'thick'});
+    ws.getCell(RR,B3).value='รวมต้นทุน';
+    ST(ws.getCell(RR,B3),{bold:true,size:11,color:'FFFFFF',bg:DG,align:'right',border:'thick'});
+    ws.getCell(RR,B3+1).value=totalCost||null;
+    ST(ws.getCell(RR,B3+1),{bold:true,color:'FFFFFF',bg:DG,align:'right',fmt:'#,##0',border:'thick'});
+    ws.getCell(RR,B3+2).value=cpkg;
+    ST(ws.getCell(RR,B3+2),{bold:true,color:'FFFFFF',bg:DG,align:'right',fmt:'#,##0',border:'thick'});
     RR+=2; // gap
 
-    // ── RIGHT: Harvest sections ──
     const harvestSection=(label,kg,size,pricePerKg,revenue,pipe)=>{
-      ws.mergeCells(RR,14,RR,16);
-      ws.getCell(RR,14).value=label;
-      ST(ws.getCell(RR,14),{bold:true,size:11,color:'FFFFFF',bg:'19A37E',align:'center',border:'thick'});
+      secHead(RR,B3,B3+2,label,'19A37E');
       RR++;
       const hvRows=[
         ['น้ำหนัก (กก.)',kg,'#,##0.0'],
@@ -8416,46 +8351,64 @@ async function exportSummaryExcel(){
       ];
       hvRows.forEach((r,i)=>{
         if(r[1]==null&&r[0]!=='รายได้ (บาท)') return;
-        ws.getRow(RR).height=18;
-        ws.getCell(RR,14).value=r[0];
-        ST(ws.getCell(RR,14),{bg:itemBG(i),size:10,border:'thin'});
-        ws.getCell(RR,15).value=r[1];
-        ST(ws.getCell(RR,15),{bg:itemBG(i),bold:r[0].startsWith('ราคา'),color:r[0].startsWith('ราคา')?MG:'111827',align:'right',fmt:r[2],border:'thin'});
+        ws.getRow(RR).height=Math.max(ws.getRow(RR).height||0,18);
+        ws.getCell(RR,B3).value=r[0];
+        ST(ws.getCell(RR,B3),{bg:itemBG(i),size:10,border:'thin'});
+        ws.getCell(RR,B3+1).value=r[1];
+        ST(ws.getCell(RR,B3+1),{bg:itemBG(i),bold:r[0].startsWith('ราคา'),color:r[0].startsWith('ราคา')?MG:'111827',align:'right',fmt:r[2],border:'thin'});
         RR++;
       });
     };
-    if(s.partial1){
-      harvestSection('Partial 1',n(s.partial1),s.partial1Size,p1h.price,p1h.revenue,costs2.pipePa);
-    }
-    if(s.partial2){
-      harvestSection('Partial 2',n(s.partial2),s.partial2Size,p2h.price,p2h.revenue,null);
-    }
+    if(s.partial1) harvestSection('Partial 1',n(s.partial1),s.partial1Size,p1h.price,p1h.revenue,costs2.pipePa);
+    if(s.partial2) harvestSection('Partial 2',n(s.partial2),s.partial2Size,p2h.price,p2h.revenue,null);
     harvestSection('ปิดบ่อ',n(s.closed)||n(s.total),s.closedSize,clh.price,clh.revenue,costs2.pipePa);
     RR++;
 
-    // ── RIGHT: Profit summary ──
-    ws.mergeCells(RR,14,RR,16);
-    ws.getCell(RR,14).value='สรุปกำไร';
-    ST(ws.getCell(RR,14),{bold:true,size:11,color:'FFFFFF',bg:DG,align:'center',border:'thick'});
+    secHead(RR,B3,B3+2,'สรุปกำไร');
     RR++;
-    const profRows=[
+    [
       ['รายได้รวม (บาท)',totalRev,'#,##0',false],
       ['ต้นทุน (บาท)',totalCost,'#,##0',false],
       ['กำไร / ขาดทุน (บาท)',profit,'#,##0',true],
       ['ต้นทุน/กก. (฿/กก.)',cpkg,'#,##0',false],
-    ];
-    profRows.forEach((r,i)=>{
-      ws.getRow(RR).height=20;
-      ws.getCell(RR,14).value=r[0];
-      ST(ws.getCell(RR,14),{bg:i===2?(profit>=0?LG:'FEE2E2'):PG,bold:r[3],size:i===2?12:11,border:'thick'});
-      ws.mergeCells(RR,15,RR,16);
-      ws.getCell(RR,15).value=r[1];
-      ST(ws.getCell(RR,15),{bold:true,size:i===2?14:12,
+    ].forEach((r,i)=>{
+      ws.getRow(RR).height=Math.max(ws.getRow(RR).height||0,20);
+      ws.getCell(RR,B3).value=r[0];
+      ST(ws.getCell(RR,B3),{bg:i===2?(profit>=0?LG:'FEE2E2'):PG,bold:r[3],size:i===2?12:11,border:'thick'});
+      ws.mergeCells(RR,B3+1,RR,B3+2);
+      ws.getCell(RR,B3+1).value=r[1];
+      ST(ws.getCell(RR,B3+1),{bold:true,size:i===2?14:12,
         color:r[3]?(profit>=0?DG:RD):MG,
         bg:i===2?(profit>=0?LG:'FEE2E2'):PG,
         align:'right',fmt:r[2],border:'thick'});
       RR++;
     });
+
+    // ═══ BLOCK 4: เคมีภัณฑ์ & อาหาร ═══
+    let LR=5;
+    const itemRows=(list)=>list.forEach((it,i)=>{
+      ws.getRow(LR).height=Math.max(ws.getRow(LR).height||0,18);
+      const row=[i+1,it.name,n(it.priceUnit),n(it.qty),n(it.total)||((n(it.priceUnit)||0)*(n(it.qty)||0))];
+      row.forEach((v,ci)=>{
+        const cell=ws.getCell(LR,B4+ci);cell.value=v;
+        ST(cell,{bg:itemBG(i),align:ci>1?'right':'left',fmt:ci>1?'#,##0':'',border:'thin'});
+      });
+      LR++;
+    });
+    const subtotal=(label,amt,color,bg)=>{
+      ws.mergeCells(LR,B4,LR,B4+3);
+      ws.getCell(LR,B4).value=label;
+      ST(ws.getCell(LR,B4),{bold:true,size:11,color,bg,align:'right',border:'thin'});
+      ws.getCell(LR,B4+4).value=amt;
+      ST(ws.getCell(LR,B4+4),{bold:true,color,bg,align:'right',fmt:'#,##0',border:'thin'});
+      LR++;
+    };
+    itemRows(chems);
+    if(chems.length) subtotal('รวมเคมีภัณฑ์',costs2.chemical||chems.reduce((a,it)=>a+(n(it.total)||0),0),MG,LG);
+    secHead(LR,B4,B4+4,'อาหาร');
+    LR++;
+    itemRows(feeds);
+    if(feeds.length) subtotal('รวมอาหาร',costs2.feed||feeds.reduce((a,it)=>a+(n(it.total)||0),0),AM,YL);
 
     ws.views=[{state:'frozen',xSplit:0,ySplit:4}];
   });
